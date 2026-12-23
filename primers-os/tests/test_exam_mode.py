@@ -23,10 +23,33 @@ class Net:
         self.shells = {"lab": "/bin/bash"}
         self.sessions = {}            # id -> {"Class": ..., "Type": ..., "TTY": ...}
         self.gettys = ["getty@tty1.service", "getty@tty2.service"]
+        self.grub_dir = None          # set by the fixture: like /etc/grub.d
+        self.grub_cfg = None
+        self.grub_fails = False
+
+    def update_grub(self, argv):
+        """grub-mkconfig, simplified: every executable script in grub.d, in
+        order, its output into grub.cfg (the real 09_primers_exam runs)."""
+        self.fake.calls.append(argv)
+        if self.grub_fails:
+            return subprocess.CompletedProcess(argv, 1, "", "grub-mkconfig failed")
+        out = "# grub.cfg header\n"
+        for name in sorted(os.listdir(self.grub_dir)):
+            path = os.path.join(self.grub_dir, name)
+            if os.access(path, os.X_OK):
+                r = subprocess.run(["sh", path], capture_output=True, text=True)
+                if r.returncode != 0:
+                    return subprocess.CompletedProcess(argv, 1, "", f"{name}: {r.stderr}")
+                out += r.stdout
+        with open(self.grub_cfg, "w") as f:
+            f.write(out)
+        return subprocess.CompletedProcess(argv, 0, "", "")
 
     def run(self, argv):
         argv = list(argv)
         ok = lambda out="": subprocess.CompletedProcess(argv, 0, out, "")  # noqa: E731
+        if argv[0] == "update-grub":
+            return self.update_grub(argv)
         if argv[0] == "resolvectl":
             ips = self.hosts.get(argv[-1], [])
             out = "".join(f"{argv[-1]}: {ip:<30} -- link: ens3\n" if i == 0 else f"{' ' * 16}{ip:<30} -- link: ens3\n"
@@ -78,7 +101,15 @@ def exam(lab):  # noqa: F811
                          rules=str(r / "run/primers-exam.nft"), xorg=str(r / "xorg.conf.d/90-primers-exam.conf"),
                          sysctl=str(r / "sysctl.d/90-primers-exam.conf"), hosts=str(r / "etc/hosts"),
                          state=str(r / "var/lib/primers/exam"), exam_shell="/usr/lib/primers/exam-shell",
-                         lightdm=str(r / "lightdm"))
+                         lightdm=str(r / "lightdm"), log=str(r / "var/log/primers/exam.jsonl"),
+                         boot_id=str(r / "boot_id"), grub_script=str(r / "grub.d/09_primers_exam"),
+                         grub_default=str(r / "default/grub.d/90-primers-exam.cfg"),
+                         grub_cfg=str(r / "boot/grub/grub.cfg"), cmdline=str(r / "cmdline"),
+                         greeter_state=str(r / "lightdm-greeter/state"))
+    (r / "boot_id").write_text("b0a7-1d\n")
+    (r / "cmdline").write_text("BOOT_IMAGE=/boot/vmlinuz root=UUID=1234 ro quiet splash\n")
+    (r / "grub.d").mkdir()
+    net.grub_dir, net.grub_cfg = str(r / "grub.d"), paths.grub_cfg
     (r / "lightdm/lightdm.conf.d").mkdir(parents=True)
     (r / "lightdm/lightdm.conf").write_text("[Seat:*]\nautologin-user=staff\nautologin-user-timeout=0\n")
     (r / "lightdm/lightdm.conf.d/50-primers.conf").write_text("[Seat:*]\ngreeter-session=lightdm-gtk-greeter\n")
@@ -171,33 +202,126 @@ def test_stop_undoes_everything(exam):
         exam.stop()
 
 
+def allow4(rules: str) -> str:
+    line = next(l for l in rules.splitlines() if "set allow4" in l)
+    return line.split("elements = {", 1)[1].split("}", 1)[0].strip() if "elements" in line else ""
+
+
 def test_refresh(exam):
     enabled(exam.lab)
+    now = [1_000_000.0]
+    exam.clock = lambda: now[0]
     assert exam.refresh() is False
     exam.start("https://cbt.uni.edu.ng/")
     exam.net.hosts["cbt.uni.edu.ng"] = ["196.46.20.99"]          # the server moved
+    now[0] += 300
     assert exam.refresh() is True
-    assert "elements = { 196.46.20.99 }" in exam.net.rules[-1]
+    # New connections go to the new address; the old one stays allowed for a while
+    assert "196.46.20.99\tcbt.uni.edu.ng" in open(exam.paths.hosts).read()
+    assert "196.46.20.10" not in open(exam.paths.hosts).read()
+    assert allow4(exam.net.rules[-1]) == "196.46.20.10, 196.46.20.99"
+    assert any("cbt.uni.edu.ng moved: now also 196.46.20.99" in line for line in exam.lab.fake.logs)
+
+    now[0] += em.ADDRESS_GRACE                                  # an hour later: only the new one
+    assert exam.refresh() is True
+    assert allow4(exam.net.rules[-1]) == "196.46.20.99"
 
     exam.net.hosts = {}                                         # offline: keep the last good addresses
     assert exam.refresh() is True
-    assert "elements = { 196.46.20.99 }" in exam.net.rules[-1]
+    assert allow4(exam.net.rules[-1]) == "196.46.20.99"
     assert any("last known addresses" in line for line in exam.lab.fake.logs)
 
     exam.net.table = False                                      # power cut, offline: still the last ones
     assert exam.refresh() is True
-    assert "elements = { 196.46.20.99 }" in exam.net.rules[-1]
+    assert allow4(exam.net.rules[-1]) == "196.46.20.99"
     assert "196.46.20.99\tcbt.uni.edu.ng" in open(exam.paths.hosts).read()
+
+
+def test_boot_firewall_before_the_network_uses_last_known_addresses_only(exam):
+    """At boot, before any interface is up: the firewall from the pinned and
+    recently seen addresses; no name lookups (there is no network yet)."""
+    enabled(exam.lab)
+    assert exam.boot_firewall() is False                        # no exam: nothing to do
+    exam.start("https://cbt.uni.edu.ng/")
+    exam.net.table = False                                      # a reboot: /run is empty again
+    os.unlink(exam.paths.rules)
+    before = len(exam.net.rules)
+    exam.resolve = lambda hosts: pytest.fail("looked a name up before the network was up")
+    assert exam.boot_firewall() is True
+    assert len(exam.net.rules) == before + 1 and exam.net.table
+    rules = exam.net.rules[-1]
+    assert f"meta skuid {UID} jump exam" in rules and allow4(rules) == "196.46.20.10"
+    assert any("before the network came up" in line for line in exam.lab.fake.logs)
+
+
+def test_boot_firewall_refuses_an_unsafe_lab_account(exam):
+    enabled(exam.lab)
+    exam.start("https://cbt.uni.edu.ng/")
+    exam.lab.fake.accounts["lab"].groups.append("sudo")
+    with pytest.raises(em.ExamError, match="won't use account"):
+        exam.boot_firewall()
+
+
+def test_the_boot_firewall_unit_runs_before_any_network_interface():
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "primers-distro", "overlays", "etc", "systemd",
+                        "system", "primers-exam-firewall.service")
+    unit = open(path).read()
+    for line in ("DefaultDependencies=no", "ConditionPathExists=/etc/primers/exam.conf",
+                 "Before=network-pre.target shutdown.target", "Wants=network-pre.target",
+                 "ExecStart=/usr/bin/primers-exam boot-firewall", "WantedBy=multi-user.target"):
+        assert line in unit.splitlines(), line
 
 
 def test_refresh_with_nothing_known_blocks_everything(exam):
     enabled(exam.lab)
+    now = [1_000_000.0]
+    exam.clock = lambda: now[0]
     exam.start("https://cbt.uni.edu.ng/")
     exam.net.hosts = {}
     with open(exam.paths.hosts, "w") as f:                      # pinned block lost
         f.write("127.0.0.1 localhost\n")
+    now[0] += em.ADDRESS_GRACE + 1                              # and nothing seen recently
     assert exam.refresh() is True
     assert "elements" not in exam.net.rules[-1] and "counter reject" in exam.net.rules[-1]
+
+
+def test_the_timer_refresh_only_touches_addresses(exam):
+    enabled(exam.lab)
+    exam.start("https://cbt.uni.edu.ng/")
+    applied = len(exam.net.rules)
+    calls = len(exam.lab.fake.calls)
+    assert exam.refresh(addresses_only=True) is True
+    assert len(exam.net.rules) == applied                      # nothing changed: firewall left alone
+    assert not [c for c in exam.lab.fake.calls[calls:] if c[0] in ("usermod", "sysctl", "update-grub")
+                or c[:2] == ["systemctl", "mask"]]
+    exam.net.hosts["cbt.uni.edu.ng"] = ["196.46.20.99"]
+    assert exam.refresh(addresses_only=True) is True
+    assert len(exam.net.rules) == applied + 1
+    assert allow4(exam.net.rules[-1]) == "196.46.20.10, 196.46.20.99"
+    exam.net.table = False                                      # firewall gone: put back
+    assert exam.refresh(addresses_only=True) is True
+    assert len(exam.net.rules) == applied + 2
+
+
+def test_addresses_per_server_are_capped(exam):
+    enabled(exam.lab)
+    now = [1_000_000.0]
+    exam.clock = lambda: now[0]
+    exam.start("https://cbt.uni.edu.ng/")
+    for i in range(40):                                         # a CDN rotating through many addresses
+        exam.net.hosts["cbt.uni.edu.ng"] = [f"196.46.21.{i}"]
+        now[0] += 60
+        exam.refresh(addresses_only=True)
+    got = allow4(exam.net.rules[-1]).split(", ")
+    assert len(got) == em.MAX_ADDRESSES_PER_HOST and "196.46.21.39" in got and "196.46.21.0" not in got
+
+
+def test_stop_forgets_the_addresses(exam):
+    enabled(exam.lab)
+    exam.start("https://cbt.uni.edu.ng/")
+    assert os.path.exists(exam._seen_path())
+    exam.stop()
+    assert not os.path.exists(exam._seen_path())
 
 
 def test_refresh_fails_closed_when_the_account_is_unsafe(exam):
@@ -227,9 +351,12 @@ def test_parse_getent_and_config_damage(tmp_path):
         em.read_config(str(path))
 
 
-def test_lab_hook_refreshes_the_exam_firewall(monkeypatch):
+def test_lab_hook_refreshes_the_exam_firewall(monkeypatch, tmp_path):
     import primers_lab
     calls = []
+    conf = tmp_path / "exam.conf"                 # an exam is running
+    conf.write_text("URL=https://cbt.example\n")
+    monkeypatch.setattr(primers_lab, "EXAM_CONF", str(conf))
 
     class FakeExam:
         fail = False
@@ -323,21 +450,71 @@ def test_only_idle_consoles_are_stopped(exam):
     assert ["systemctl", "stop", "getty@tty2.service"] not in calls
 
 
+STOP_DM = ["systemctl", "stop", "display-manager.service"]
+START_DM = ["systemctl", "start", "display-manager.service"]
+
+
 def test_login_screen_restarts_locked_unless_someone_is_on_the_desktop(exam):
     enabled(exam.lab)
     exam.start("https://cbt.uni.edu.ng/")
-    assert ["systemctl", "restart", "display-manager.service"] in exam.lab.fake.calls
+    calls = exam.lab.fake.calls
+    assert STOP_DM in calls and START_DM in calls and calls.index(STOP_DM) < calls.index(START_DM)
     exam.stop()
     exam.lab.fake.calls.clear()
     exam.net.sessions = {"5": {"Class": "user", "Type": "x11", "TTY": "", "State": "closing"}}
     exam.start("https://cbt.uni.edu.ng/")                       # a session that is ending doesn't count
-    assert ["systemctl", "restart", "display-manager.service"] in exam.lab.fake.calls
+    assert START_DM in exam.lab.fake.calls
     exam.stop()
     exam.lab.fake.calls.clear()
     exam.net.sessions = {"5": {"Class": "user", "Type": "x11", "TTY": "", "State": "active"}}
     _, warnings = exam.start("https://cbt.uni.edu.ng/")
-    assert ["systemctl", "restart", "display-manager.service"] not in exam.lab.fake.calls
+    assert STOP_DM not in exam.lab.fake.calls and START_DM not in exam.lab.fake.calls
     assert any("sign out of the desktop" in w for w in warnings)
+
+
+def test_starting_an_exam_loads_the_exam_browser_into_memory(exam):
+    enabled(exam.lab)
+    exam.start("https://cbt.uni.edu.ng/")
+    assert ["systemctl", "start", "--no-block", "primers-exam-prewarm.service"] in exam.lab.fake.calls
+    unit = open(os.path.join(os.path.dirname(__file__), "..", "..", "primers-distro", "overlays", "etc", "systemd",
+                             "system", "primers-exam-prewarm.service")).read()
+    assert "ConditionPathExists=/etc/primers/exam.conf" in unit and "IOSchedulingClass=idle" in unit
+    assert "After=display-manager.service" in unit and "Nice=19" in unit
+
+
+def test_the_login_screen_offers_the_lab_account_during_an_exam(exam):
+    """It remembers the last account chosen (often the administrator's):
+    candidates mustn't have to pick theirs. Written while it is stopped, so
+    its own save on stopping can't overwrite it; again at boot."""
+    enabled(exam.lab)
+    state = exam.paths.greeter_state
+    os.makedirs(os.path.dirname(state))
+    with open(state, "w") as f:
+        f.write("[greeter]\nlast-user=labadmin\nlast-session=openbox\n")
+    seen = []
+    real_run = exam.run
+
+    def run(argv, *a, **kw):
+        if argv[:2] == ["systemctl", "start"] and "display-manager" in argv[-1]:
+            seen.append(open(state).read())
+        return real_run(argv, *a, **kw)
+    exam.run = run
+    exam.start("https://cbt.uni.edu.ng/")
+    assert seen and "last-user=lab\n" in seen[0] and "last-session=openbox" in seen[0]
+    with open(state, "w") as f:
+        f.write("[greeter]\nlast-user=labadmin\n")            # someone else used the PC meanwhile
+    assert exam.refresh()                                       # the boot refresh
+    assert open(state).read() == "[greeter]\nlast-user=lab\n"
+
+
+@pytest.mark.parametrize("old,want", [
+    ("", "[greeter]\nlast-user=lab\n"),
+    ("[greeter]\nlast-user=labadmin\nlast-session=openbox\n", "[greeter]\nlast-user=lab\nlast-session=openbox\n"),
+    ("[other]\nx=1\n", "[other]\nx=1\n[greeter]\nlast-user=lab\n"),
+    ("[greeter]\nlast-session=openbox\n[other]\nx=1\n", "[greeter]\nlast-session=openbox\nlast-user=lab\n[other]\nx=1\n"),
+])
+def test_greeter_state_text(old, want):
+    assert em.greeter_state_text(old, "lab") == want
 
 
 def test_exam_servers_are_pinned_so_the_lab_account_needs_no_dns(exam):

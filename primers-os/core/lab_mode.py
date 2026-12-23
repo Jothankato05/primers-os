@@ -26,6 +26,7 @@ group. If a check fails nothing is deleted and the lab account is not let
 in (fail closed), so one student's files never reach the next.
 """
 
+import concurrent.futures
 import contextlib
 import fcntl
 import grp
@@ -39,7 +40,7 @@ import syslog
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 DEFAULT_USER = "lab"
 GECOS = "Shared lab account (files are deleted at sign-out)"
@@ -131,19 +132,35 @@ def read_config(path: str) -> Optional[LabConfig]:
     return conf
 
 
+def sync_dir(path: str) -> None:
+    """fsync a directory, so a rename or unlink in it survives a power cut."""
+    with contextlib.suppress(OSError):
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
 def _atomic_write(path: str, text: str, mode: int = 0o644) -> None:
+    """Replace a file so that after a power cut it holds either the old or
+    the new text, never a mix or nothing: written, fsync'd, renamed over the
+    old one, directory fsync'd."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = f"{path}.tmp{os.getpid()}"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
         os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+    sync_dir(os.path.dirname(path))
 
 
 def write_config(path: str, conf: LabConfig) -> None:
@@ -396,6 +413,8 @@ class LabMode:
 
     def _stop_user(self, acct: Account) -> None:
         """End every process of the lab account (its session is over)."""
+        if not pids_of(acct.uid, self.paths.proc):
+            return      # nothing of the account's is running (always so at boot): no systemctl to start
         self.run(["systemctl", "stop", f"user@{acct.uid}.service"])
         for _ in range(50):
             pids = pids_of(acct.uid, self.paths.proc)
@@ -463,6 +482,8 @@ class LabMode:
     def _passwordless(self, acct: Account, allow: bool) -> None:
         """Let the account sign in from LightDM without a password, or not."""
         if allow:
+            if PASSWORDLESS_GROUP in acct.groups:
+                return      # granted at an earlier boot (the group list is read fresh by lookup)
             self.run(["groupadd", "--system", "-f", PASSWORDLESS_GROUP])
             self._checked(["usermod", "--append", "--groups", PASSWORDLESS_GROUP, acct.name])
         elif PASSWORDLESS_GROUP in acct.groups:
@@ -482,15 +503,40 @@ class LabMode:
         conf = self.config()
         if conf is None:
             raise LabError("Lab Mode is off")
+        t = [time.monotonic()]
         with self._locked():
             acct = self._guard(self.lookup(conf.user), conf)
             template = self._template(conf)
+            t.append(time.monotonic())
             self._stop_user(acct)
-            self._reset_home(acct, template)
-            self._clean_elsewhere(acct)
+            t.append(time.monotonic())
+            # The home folder and what the account left elsewhere (temp folders,
+            # crontab, mail, network connections) don't depend on each other:
+            # both are wiped at once, and both must succeed
+            home, elsewhere = self._both(lambda: self._reset_home(acct, template),
+                                         lambda: self._clean_elsewhere(acct))
             self._record(reason)
-        self.log(f"reset lab account '{acct.name}' ({reason})")
+            t.append(time.monotonic())
+        took = [b - a for a, b in zip(t, t[1:])]
+        self.log(f"reset lab account '{acct.name}' ({reason}) in {t[-1] - t[0]:.1f} s: checks {took[0]:.1f}, "
+                 f"stop {took[1]:.1f}, home {home:.1f} and elsewhere {elsewhere:.1f} at the same time")
         return acct
+
+    @staticmethod
+    def _both(first: Callable[[], None], second: Callable[[], None]) -> Tuple[float, float]:
+        """Run two independent steps at the same time; wait for both; raise
+        the first one's error (after both have finished). Their durations."""
+        def timed(step):
+            start = time.monotonic()
+            step()
+            return time.monotonic() - start
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(timed, first), pool.submit(timed, second)]
+            concurrent.futures.wait(futures)
+        for f in futures:
+            if f.exception() is not None:
+                raise f.exception()
+        return futures[0].result(), futures[1].result()
 
     def enable(self, user: str = DEFAULT_USER, template: Optional[str] = None) -> LabConfig:
         if not NAME_RE.match(user):

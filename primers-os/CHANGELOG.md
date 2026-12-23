@@ -3,6 +3,124 @@
 ## [1.0.0-genesis] — 2026-11-24
 
 ### Distribution
+- **Knowledge base**: `docs/knowledge/PRIMERS_KNOWLEDGE.md` is now the one
+  copy (moved from primers-os/knowledge/). The image installs it in
+  /usr/share/primers/knowledge and the build fails unless the brain loads
+  it there; a checkout loads it from docs/knowledge. VM test: Ask Primers
+  answers from it on a booted PC. Section 7.10 (build status) and the
+  pilot guide are updated with each finished task.
+- **Privacy** (docs/privacy.md, ADR 0008; Nigeria Data Protection Act
+  2023): a privacy notice (the institution responsible, what is recorded
+  and why, lawful basis, retention, who sees it, rights, the NDPC) opens at
+  the first desktop sign-in of each account on an installed PC until 'I
+  have read' is ticked, and again when it changes; System › Privacy
+  notice and `privacy` in the Brain show it any time; the lab account's
+  shared-computer notice carries a short version; the exam kiosk's bar
+  says the exam is logged. `primers-privacy`: `controller`, `retention`
+  (exam and lab control logs 90 days by default, 1-3650), `status`,
+  `export DIR` (JSON lines + CSV + SHA256SUMS); `primers-exam log
+  --export DIR`. A daily timer removes older records (never from the exam
+  log during an exam); the logs' writers and the pruning share a lock and
+  the log is replaced atomically; the journal is limited to the same days.
+  Firefox telemetry and studies off; motd news, Ubuntu Pro and apport
+  report timers off (checked by the build). 36 unit tests; VM test
+  'privacy' (release workflow).
+- **Primers ID** (docs/primers-id.md, ADR 0007): `primers-id login` signs
+  the person at the desktop in with OpenID Connect: the device flow (a code
+  to approve on the PC or a phone) or, when the provider lacks it, the
+  authorization code flow with PKCE through a loopback address. The ID
+  token's signature (RS256/ES256 from the provider's JWKS), issuer,
+  audience, expiry and nonce are checked. Offline: a PIN chosen at an
+  online sign-in works for 14 days (configurable) after it; five wrong
+  PINs lock it until the next online sign-in; only a scrypt hash is kept.
+  `status`, `logout` (revokes the refresh token). The provider is set in
+  /etc/primers/id.conf only (https required). The session lives in
+  ~/.local/share/primers/id (0700/0600). 25 unit tests against a mock
+  provider over real HTTP; VM test 'primers-id' (release workflow). The
+  live Primers ID service isn't running yet.
+- **Brand** (docs/screenshots/): the boot splash, login screen, wallpaper,
+  GRUB menu and installer now use the official artwork for dark
+  backgrounds as it is (the app icon: Chalk P and green cursor on Night
+  Ink; the dark horizontal lockup), never recoloured or redrawn. The
+  splash's cursor blinks in steps: 0.5 s on, 0.5 s off (a 1.0 s blink;
+  the brand's 1.06 s doesn't divide Plymouth's fixed 2 s throbber cycle
+  evenly, 1.0 s is the nearest even blink). `sudo primers-reduce-motion on` keeps it still (a
+  second Plymouth theme; from the next boot) and turns GTK animations off,
+  so web pages see prefers-reduced-motion. The login screen has the lockup
+  above the sign-in box. The PRIMERS Brain window shows the app icon (an
+  XPM copy, pixel for pixel), and window frames use the brand colours. VM
+  test 'brand' (release workflow): catches the real boot splash with and
+  without its cursor and, under KVM, checks the blink's timing; reduced
+  motion on and off; screenshots.
+- **Performance** (docs/benchmarks.md): measured on a 2 GB, 2-CPU VM with a
+  hard disk and with an SSD by a new release-workflow VM test. Idle memory
+  ~330 MB (login screen) / ~440 MB (desktop). SSD: power-on to login
+  16.9 -> 8.8 s. Hard disk: 126 -> 73 s (still over the 30 s target; plan in
+  the doc). Sign-in to exam page 1.0-1.7 s. Fixes: the initramfs no longer
+  carries AMD/NVIDIA graphics or data-centre network drivers (179 -> 82 MB,
+  ISO 2.09 -> 1.90 GB; checked by the build); no boot menu wait (shown when
+  another system is installed, or with Shift/Esc); winbind,
+  networkd-dispatcher, avahi-daemon, blueman-mechanism, Ubuntu Pro units and
+  apport no longer start at boot; during an exam the exam browser is read
+  into memory before candidates sign in (primers-exam-prewarm). The
+  documentation is installed in /usr/share/doc/primers.
+- **primers-fleet** (ADR 0006): the invigilator's PC runs exams on a whole
+  lab. `sudo primers-fleet pair` shows a one-time code; `sudo primers-fleet
+  join <invigilator PC> <code>` on each lab PC pairs it (both prove they
+  know the code; scrypt-stretched, so a recorded pairing can't be guessed
+  offline). Then `status [--watch]` (reachable, Lab Mode, exam, candidate
+  signed in, last event), `exam-start URL [--allow ...]`, `exam-stop` and
+  `collect DIR` (every exam log, with SHA256SUMS) for all or `--pc` some
+  PCs. TLS 1.3 with both certificates pinned at pairing; the lab PC's
+  firewall admits only the invigilator's address; lab PCs run only those
+  commands (no shell); both sides log every command, pairing and refusal
+  to /var/log/primers/fleet.jsonl. `forget` and `leave` unpair. VM test:
+  an invigilator PC and three lab PCs on one LAN.
+- **Real CBT platforms** (ADR 0005): `primers-exam probe URL` opens the
+  exam site in a probe window (the kiosk's engine, a throw-away profile),
+  records every server and port it uses while staff go through a practice
+  exam, checks each answers (IPv4 and IPv6) and prints the exact
+  `primers-exam start ... --allow ...` command (`--json` too);
+  `--allow host:port` for servers on other ports. During an exam the
+  allowed servers are re-resolved every 5 minutes, so a CDN that moves
+  keeps working (earlier addresses stay allowed for an hour, at most 16 per
+  server; each move is logged). VM tests: self-hosted Moodle 4.5 (a quiz
+  taken from sign-in to submission; the probe finds the MathJax CDN it
+  loads) and TCExam 17 (sign-in to the end of the test), a CDN moving
+  mid-exam, and an IPv6-only exam server; the release workflow runs them
+  all.
+- **Installer fixes, found by driving the real installer in a VM**: UEFI
+  "Erase disk" installs failed (Calamares 3.2.61 asked for the GPT backup
+  table's sectors for the root partition); a live-session-only sfdisk
+  correction trims the request to the last usable sector. The installer
+  refuses login names the system already uses (`staff` failed at the end
+  of the install). The VM tests now install through the installer's own
+  screens on legacy BIOS and UEFI with Secure Boot, and run Lab Mode
+  (across restarts) and the whole exam escape suite on each installed
+  system.
+- **Exam Mode survives power cuts and reboots** (ADR 0004). Lock files are
+  written durably (fsync'd, renamed, directory fsync'd), `exam.conf` is
+  written before the locks and removed after them, so a cut during `start`
+  or `stop` comes back locked. The exam log is now
+  `/var/log/primers/exam.jsonl`, fsync'd entry by entry; the
+  `primers-exam-log` service copies the candidate's events from the
+  journal as they arrive. While an exam runs on an installed PC the boot
+  menu is locked: a GRUB superuser with a random, discarded password, only
+  the normal entry bootable without it, recovery mode and other systems
+  off. New VM test (`exam-power-cut`): installs on a VM disk, cuts the
+  power mid-exam, and checks the PC comes back in Exam Mode with the last
+  event in the log and the boot menu refusing to be edited.
+- **Security: image files are root's whoever owns the checkout.** The build
+  copied overlays, the installer configuration and Lite Bee with their
+  owners kept, so images built on GitHub's runners gave uid 1001 (the
+  runner's user, and on an installed PC usually the second account, such as
+  the Lab Mode account) ownership of `/`, `/etc`, `/usr`, `/usr/bin` and
+  more. `install_tree` now installs them as root without touching existing
+  directories; `tools/check-image-perms.sh` refuses a build tree, and
+  `tools/check-iso-perms.sh` a finished ISO, with files owned by a regular
+  account or writable by everyone. The release workflow runs the ISO check
+  before publishing, also on ISOs it reuses from earlier runs. No image with
+  this fault was published.
 - **New ISO builder** (`primers-distro/build.sh`): debootstrap → chroot →
   squashfs → hybrid BIOS/UEFI ISO, in resumable stages. Replaces live-build,
   whose Ubuntu 22.04 version (3.0) could not build jammy images — the cause

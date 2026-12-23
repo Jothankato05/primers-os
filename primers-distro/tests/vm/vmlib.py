@@ -119,13 +119,25 @@ class Result:
         return f"Result(rc={self.rc}, out={self.out[:200]!r}, err={self.err[:200]!r})"
 
 
+# Disk profiles for performance tests: (rotation rate the guest sees, QEMU
+# I/O limits). HDD: a 7200 rpm desktop disk, ~120 random I/Os a second and
+# ~110 MB/s sequential. SSD: a SATA SSD, ~20000 I/Os a second, ~500 MB/s.
+DISK_PROFILES = {
+    "hdd": (7200, {"iops-total": 120, "bps-total": 110 * 1024 * 1024}),
+    "ssd": (1, {"iops-total": 20000, "bps-total": 500 * 1024 * 1024}),
+}
+
+
 class VM:
     def __init__(self, workdir: str, iso: Optional[str] = None, disk: Optional[str] = None,
                  firmware: str = "bios", memory: int = 4096, cpus: int = 2, name: str = "vm",
-                 extra: Sequence[str] = (), log: Callable[[str], None] = print):
+                 extra: Sequence[str] = (), log: Callable[[str], None] = print,
+                 disk_profile: Optional[str] = None):
         self.workdir, self.iso, self.disk = workdir, iso, disk
+        self.disk_profile = disk_profile     # None (virtio, as fast as the host), "hdd" or "ssd"
         self.firmware, self.memory, self.cpus, self.name = firmware, memory, cpus, name
         self.extra = list(extra)
+        self.guestfwd: List[tuple] = []     # (guest address, port, host command) per extra address
         self.log = log
         self.proc: Optional[subprocess.Popen] = None
         self.qmp: Optional[QMP] = None
@@ -138,6 +150,8 @@ class VM:
         self.qmp_path = os.path.join(sockdir, f"{name}.qmp")
         self.qga_path = os.path.join(sockdir, f"{name}.qga")
         self.vars_path = os.path.join(workdir, f"{name}-vars.fd")
+        # The guest's first serial port (GRUB can be told to use it too)
+        self.serial_path = os.path.join(workdir, f"{name}-serial.log")
 
     @staticmethod
     def kvm() -> bool:
@@ -149,7 +163,8 @@ class VM:
                 "-qmp", f"unix:{self.qmp_path},server=on,wait=off",
                 "-chardev", f"socket,path={self.qga_path},server=on,wait=off,id=qga0",
                 "-device", "virtio-serial", "-device", "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0",
-                "-nic", "user,model=e1000"]
+                "-nic", "user,model=e1000" + "".join(f",guestfwd=tcp:{a}:{p}-cmd:{c}" for a, p, c in self.guestfwd),
+                "-chardev", f"file,id=ser0,path={self.serial_path},append=on", "-serial", "chardev:ser0"]
         args += ["-accel", "kvm", "-cpu", "host"] if self.kvm() else ["-accel", "tcg,thread=multi"]
         if self.firmware in ("uefi", "sb"):
             code = OVMF_CODE_SB if self.firmware == "sb" else OVMF_CODE
@@ -159,8 +174,21 @@ class VM:
                      "-drive", f"if=pflash,format=raw,file={self.vars_path}"]
             if self.firmware == "sb":
                 args += ["-machine", "q35,smm=on", "-global", "driver=cfi.pflash01,property=secure,value=on"]
-        if self.disk:
-            args += ["-drive", f"file={self.disk},if=virtio,format=qcow2"]
+        if self.disk and self.disk_profile in DISK_PROFILES:
+            # A SATA-like disk the guest sees as rotating (HDD) or not (SSD), limited
+            # to what such a disk does (docs/benchmarks.md)
+            rotation, limits = DISK_PROFILES[self.disk_profile]
+            args += ["-device", "virtio-scsi-pci,id=scsi0",
+                     "-drive", f"file={self.disk},if=none,id=disk0,format=qcow2" +
+                     "".join(f",throttling.{k}={v}" for k, v in limits.items()),
+                     "-device", f"scsi-hd,drive=disk0,bus=scsi0.0,rotation_rate={rotation},bootindex=0"]
+        elif self.disk:
+            args += ["-drive", f"file={self.disk},if=none,id=disk0,format=qcow2",
+                     "-device", "virtio-blk-pci,drive=disk0,bootindex=0"]
+        # The disk comes first in the boot order, then the DVD, as on a PC: a blank
+        # disk is skipped. Without a place in the boot order, UEFI firmware in QEMU
+        # (OVMF) drops the disk's boot entries, the one the installer writes too,
+        # so a restart straight from the installer found nothing to boot.
         if self.iso:
             args += ["-drive", f"file={self.iso},media=cdrom,if=none,id=cd0,readonly=on",
                      "-device", f"ide-cd,drive=cd0,bootindex={0 if not self.disk else 1}"]
@@ -217,6 +245,34 @@ class VM:
                 time.sleep(3)
         raise VMError("the guest agent never came up")
 
+    def boot_id(self) -> str:
+        return self.sh("cat /proc/sys/kernel/random/boot_id").out.strip()
+
+    def reboot(self, timeout: float = 900) -> None:
+        """A clean restart from inside the guest; returns once it is back."""
+        before = self.boot_id()
+        self.log(f"[{self.name}] reboot")
+        try:
+            self._qga.sync()
+            self._qga.call("guest-exec", path="/bin/systemctl", arg=["reboot"])
+        except (VMError, OSError):
+            pass                        # the agent may go before it answers
+        self._qga.close()
+        self._qga = None
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            time.sleep(5)
+            try:
+                self.wait_agent(timeout=max(10, deadline - time.time()))
+                if self.boot_id() not in ("", before):
+                    return
+            except VMError:
+                pass
+            if self._qga:
+                self._qga.close()
+            self._qga = None
+        raise VMError("the guest did not come back after a reboot")
+
     def run(self, argv: Sequence[str], timeout: float = 120, input_text: Optional[str] = None) -> Result:
         if self._qga is None:
             self.wait_agent()
@@ -256,16 +312,72 @@ class VM:
             time.sleep(interval)
         raise VMError(f"timed out waiting for {what}")
 
+    def serial_size(self) -> int:
+        try:
+            return os.path.getsize(self.serial_path)
+        except OSError:
+            return 0
+
+    def serial_text(self, since: int = 0) -> str:
+        """What the guest wrote to its serial port, from byte `since` on."""
+        try:
+            with open(self.serial_path, "rb") as f:
+                f.seek(since)
+                return f.read().decode("utf-8", "replace")
+        except OSError:
+            return ""
+
     # ---------------- keyboard and screen ----------------
 
     def key(self, combo: str, hold_ms: int = 100) -> None:
         self.qmp.call("send-key", keys=[{"type": "qcode", "data": k} for k in combo.split("-")],
                       **{"hold-time": hold_ms})
 
-    def type(self, text: str) -> None:
+    def type(self, text: str, gap: float = 0.03) -> None:
         for ch in text:
             self.key(KEYS.get(ch, ("shift-" + ch.lower()) if ch.isupper() else ch))
-            time.sleep(0.03)
+            time.sleep(gap)
+
+    def type_then_settle(self, text: str) -> None:
+        """Type, then wait for the keys to reach the guest: they queue in the
+        emulated keyboard and arrive slower than they are sent, while a
+        mouse click arrives at once (and would move focus too early)."""
+        self.type(text, gap=0.25)
+        time.sleep(1.5 + 0.1 * len(text))
+
+    def click(self, x: int, y: int, width: int, height: int) -> None:
+        """Left click at (x, y) on a width x height screen (usb-tablet: absolute)."""
+        self.qmp.call("input-send-event", events=[
+            {"type": "abs", "data": {"axis": "x", "value": int(x * 32767 / max(1, width - 1))}},
+            {"type": "abs", "data": {"axis": "y", "value": int(y * 32767 / max(1, height - 1))}}])
+        time.sleep(0.2)
+        for down in (True, False):
+            self.qmp.call("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "left"}}])
+            time.sleep(0.1)
+
+    def pointer_away(self, width: int, height: int) -> None:
+        """Park the pointer in a corner (hover colours change what's on screen)."""
+        self.qmp.call("input-send-event", events=[
+            {"type": "abs", "data": {"axis": "x", "value": 0}},
+            {"type": "abs", "data": {"axis": "y", "value": 32767}}])
+
+    def screendump_now(self, name: str) -> str:
+        """The screen as fast as QEMU writes it (PPM, not converted), for
+        timing what is on screen: returns once the whole file is written."""
+        ppm = os.path.join(self.workdir, f"{name}.ppm")
+        self.qmp.call("screendump", filename=ppm)
+        deadline = time.time() + 2
+        while time.time() < deadline:
+            try:
+                with open(ppm, "rb") as f:
+                    head = f.read(32).split(b"\n")           # P6, "W H", 255, pixels
+                width, height = map(int, head[1].split())
+                if os.path.getsize(ppm) >= len(b"\n".join(head[:3])) + 1 + width * height * 3:
+                    return ppm
+            except (OSError, ValueError, IndexError):
+                pass
+            time.sleep(0.01)
+        return ppm
 
     def screenshot(self, name: str) -> str:
         ppm = os.path.join(self.workdir, f"{name}.ppm")

@@ -27,6 +27,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install dependencies
         run: python -m pip install -r primers-os/requirements-dev.txt
+      - name: The image's cryptography on its Python (3.10 gets 3.4.8, as Ubuntu 22.04 ships)
+        if: matrix.python == '3.10'
+        run: python -m pip install "cryptography==3.4.8"
       - name: Byte-compile (catches syntax the target Python can't parse)
         run: python -m compileall -q primers-os
       - name: Run tests
@@ -84,6 +87,19 @@ jobs:
           python3 -c "import json; d=json.load(open('kiosk.json')); assert d['kiosk'] and d['title'] == 'Exam' and d['blocked'] >= 1 and d['uri'].startswith('http://127.0.0.1:8765/'), d; print('kiosk:', d)"
           rm "$PRIMERS_EXAM_CONF"
           if ./lite-bee --kiosk; then echo "kiosk must refuse to start without an exam"; exit 1; fi
+      - name: Exam site probe (records every server and port an exam site uses)
+        working-directory: primers-lite-bee
+        timeout-minutes: 5
+        env:
+          HOME: ${{ runner.temp }}/probe-home
+        run: |
+          mkdir -p "$HOME"
+          python3 tests/probe/serve.py 120 &
+          Xvfb :92 -screen 0 1280x800x24 &
+          export DISPLAY=:92
+          sleep 2
+          ./lite-bee --probe http://127.0.0.1:8767/probe.html --probe-report "$RUNNER_TEMP/probe.json" --probe-seconds 15
+          python3 tests/probe/check_probe.py "$RUNNER_TEMP/probe.json"
       - name: Exam kiosk escape routes (dev tools, view-source, file, data, windows, print, downloads, keys)
         working-directory: primers-lite-bee
         timeout-minutes: 5
@@ -128,7 +144,21 @@ jobs:
             overlays/usr/lib/primers/unmetered-network overlays/usr/bin/primers-lab \
             overlays/usr/bin/primers-study overlays/usr/lib/primers/study-panel \
             overlays/usr/bin/primers-exam overlays/usr/lib/primers/exam-session \
-            overlays/etc/X11/Xsession.d/98primers-exam overlays/usr/lib/primers/exam-shell
+            overlays/etc/X11/Xsession.d/98primers-exam overlays/usr/lib/primers/exam-shell \
+            tools/release-notes.sh tools/check-image-perms.sh tools/check-iso-perms.sh \
+            tests/test-image-perms.sh tests/vm/install.sh \
+            overlays/usr/lib/primers/installer/sfdisk tests/test-installer-sfdisk.sh \
+            tools/check-release-tag.sh tests/test-release-tag.sh \
+            tests/cbt/moodle/setup.sh tests/cbt/tcexam/setup.sh overlays/usr/bin/primers-fleet \
+            overlays/etc/initramfs-tools/hooks/primers-trim overlays/usr/lib/primers/exam-prewarm \
+            overlays/usr/bin/primers-reduce-motion overlays/usr/bin/primers-id \
+            overlays/usr/bin/primers-privacy
+      - name: Image permission gate (owners and modes of what goes into the image)
+        run: sudo primers-distro/tests/test-image-perms.sh
+      - name: Release tag check (a release only on a new tag, or on one already on the built commit)
+        run: primers-distro/tests/test-release-tag.sh
+      - name: Installer sfdisk correction (fake sfdisk, and a real GPT disk on a loop device)
+        run: sudo primers-distro/tests/test-installer-sfdisk.sh
       - name: VM test harness compiles
         run: python3 -m py_compile primers-distro/tests/vm/*.py
       - name: Validate JSON, YAML, XML and QML
