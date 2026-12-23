@@ -3,7 +3,7 @@
 > **Draft for review.** Nothing here is to be printed or used in the lab
 > until the Primers team has approved it.
 
-For a practice exam in one lab, with PRIMERS OS **v1.0.0-rc2** (a release
+For a practice exam in one lab, with PRIMERS OS **v1.0.0-rc3** (a release
 candidate: for pilots and practice exams, not yet for a real exam). The
 full instructions are in the [pilot guide](../pilot-guide.md); this kit is
 what people carry and fill in.
@@ -42,7 +42,7 @@ what people carry and fill in.
 | `firmware` | `BIOS` or `UEFI` |
 | `secure_boot` | `on`, `off` or `n/a` (BIOS PCs) |
 | `firmware_password_set`, `usb_boot_off` | `yes` / `no` |
-| `primers_version` | `v1.0.0-rc2` |
+| `primers_version` | `v1.0.0-rc3` |
 | `installed_on`, `installed_by` | Date (YYYY-MM-DD) and initials |
 | `lab_mode_on`, `fleet_paired` | `yes` / `no` |
 | `stopwatch_power_on_to_login_s` | Seconds from pressing the power button to the login screen, with a stopwatch, after the PC was fully off |

@@ -106,11 +106,18 @@ whether or not its branch still exists.
 | 50 | working branch, 1dbb334 | The same boot path, in a full release run (281 of 281 checks). Five boots per profile | median 69.3 s / 29.0 s, worst 72.9 s / 30.8 s | median 8.8 s / 4.5 s, worst 8.9 s / 4.6 s |
 | 54 | `master`, b151d94 | The v1.0.0-rc2 image (full release run, 281 of 281 checks). Five boots per profile | median 68.4 s / 28.5 s, worst 69.3 s / 29.4 s | median 5.2 s / 3.4 s, worst 5.4 s / 3.6 s |
 | 55 | working branch, 3fc2161 | Smaller initramfs again, 82 → 58 MB: the code of v1.0.0-rc3 (full release run, 281 of 281 checks). Five boots per profile | median 59.3 s / 28.4 s, worst 60.2 s / 29.1 s | median 5.5 s / 3.5 s, worst 5.5 s / 4.8 s |
+| 56 | `master`, 8d75c04 | The v1.0.0-rc3 image (full release run, 281 of 281 checks). Five boots per profile | median 59.8 s / 29.4 s, worst 59.8 s / 30.3 s | median 8.9 s / 4.3 s, worst 8.9 s / 4.4 s |
 
-Run 54 boots the same way as runs 47 and 50; nothing in rc2 explains its
-faster SSD boots, so they may only reflect the runner it got. Its idle
-memory was 349 / 326 MB at the login screen and 421 / 433 MB at the lab
-desktop, and sign-in to the exam page 1.71 / 0.74 s (hard disk / SSD).
+The SSD boots fall into two groups, 8.8–8.9 s (runs 34 to 50, and 56) and
+5.2–5.5 s (runs 54 and 55), whatever the code: runs 55 and 56 measured the
+same system code, and run 54 boots the same way as runs 47 and 50. The
+runner each run got is the likely reason, not confirmed. Hard disk boots
+don't show it, because the emulated disk sets their pace.
+
+Run 56's idle memory was 327 / 318 MB at the login screen and 436 / 426 MB
+at the lab desktop, and sign-in to the exam page 1.7 / 1.05 s (hard disk /
+SSD). Run 54's idle memory was 349 / 326 MB at the login screen and
+421 / 433 MB at the lab desktop, and sign-in to the exam page 1.71 / 0.74 s.
 
 Runs 33 to 46 booted each profile once; one boot can be a second or two
 either way (runs 36 and 44 booted the same boot path: 30.5 and 31.9 s).
@@ -145,8 +152,8 @@ the update checker (24 MB).
 
 ## Misses and the plan
 
-**Kernel to login screen on a hard disk: median under 30 s (28.4 s in
-run 55); the worst of twenty boots (runs 47, 50, 54, 55) was 30.8 s.** Lab
+**Kernel to login screen on a hard disk: median under 30 s (29.4 s in
+run 56); the worst of 25 boots (runs 47, 50, 54, 55, 56) was 30.8 s.** Lab
 Mode's wipe still finishes before the login screen appears in every boot.
 Power-on to login on the hard disk still misses the 30 s target: **median
 59.3 s, worst 60.2 s (run 55)**, of which about 31 s pass before the kernel
