@@ -1,13 +1,16 @@
 #!/bin/sh
 # PRIMERS OS: leave out of the initramfs what no PRIMERS PC needs before its
-# disk is mounted (docs/benchmarks.md). The initramfs keeps every driver for
-# disks, USB, keyboards and the usual graphics; these are left out:
-#   - data-centre network cards (10-100 Gb/s; only for booting over the
-#     network, which PRIMERS OS doesn't do) and their firmware;
-#   - AMD and NVIDIA graphics drivers and their firmware (two thirds of the
-#     initramfs): they load a few seconds later from the installed system or
-#     the live USB, firmware included; until then the boot splash uses the
-#     firmware's framebuffer, as it does on any PC.
+# disk is mounted (docs/benchmarks.md). On a BIOS PC the boot loader reads it
+# in pieces of about 16 KB, so every MB is about 60 disk reads. It keeps every
+# driver for local disks, USB and keyboards, and Intel graphics; left out:
+#   - network cards, network filesystems, and the storage cards that reach
+#     disks over a network or fibre channel, with their firmware: only for
+#     starting from a network, which PRIMERS OS doesn't do;
+#   - AMD, NVIDIA and VMware graphics, and Intel's xe driver (this kernel
+#     uses i915 unless told otherwise), with their firmware; until they load,
+#     the boot splash uses the firmware's framebuffer;
+#   - udev's hardware database (special keys and the like).
+# All of it loads a few seconds later from the installed system or the live USB.
 # Runs after the packaged hooks; mkinitramfs runs depmod afterwards.
 PREREQ=""
 prereqs() { echo "$PREREQ"; }
@@ -16,17 +19,29 @@ case "${1:-}" in prereqs) prereqs; exit 0 ;; esac
 [ -n "${DESTDIR:-}" ] && [ -d "${DESTDIR}" ] && [ -n "${version:-}" ] || exit 0
 for fw in "${DESTDIR}/usr/lib/firmware" "${DESTDIR}/lib/firmware"; do
   [ -d "$fw" ] || continue
-  for name in amdgpu radeon nvidia netronome liquidio mellanox cxgb4 qed bnx2x phanfw.bin; do
+  for name in amdgpu radeon nvidia xe \
+              netronome liquidio mellanox cxgb3 cxgb4 qed bnx2 bnx2x phanfw.bin slicoss acenic rtl_nic tehuti \
+              3com cis tigon kaweth e100 sun ositech myri10ge_rss_ethp_z8e.dat myri10ge_rss_eth_z8e.dat \
+              myri10ge_ethp_z8e.dat myri10ge_eth_z8e.dat intel/ice \
+              cbfw-3.2.5.1.bin ctfw-3.2.5.1.bin ct2fw-3.2.5.1.bin ql2100_fw.bin ql2200_fw.bin ql2300_fw.bin \
+              ql2322_fw.bin ql2400_fw.bin ql2500_fw.bin; do
     rm -rf "${fw:?}/${name}"
   done
 done
 for mods in "${DESTDIR}/usr/lib/modules/${version}/kernel" "${DESTDIR}/lib/modules/${version}/kernel"; do
   [ -d "$mods" ] || continue
-  for dir in drivers/gpu/drm/amd drivers/gpu/drm/radeon drivers/gpu/drm/nouveau \
-             drivers/net/ethernet/netronome drivers/net/ethernet/cavium drivers/net/ethernet/mellanox \
-             drivers/net/ethernet/chelsio drivers/net/ethernet/qlogic drivers/net/ethernet/broadcom/bnx2x \
-             drivers/infiniband; do
+  for dir in drivers/gpu/drm/amd drivers/gpu/drm/radeon drivers/gpu/drm/nouveau drivers/gpu/drm/xe \
+             drivers/gpu/drm/vmwgfx \
+             drivers/net drivers/infiniband \
+             drivers/scsi/lpfc drivers/scsi/qla2xxx drivers/scsi/qla4xxx drivers/scsi/bfa drivers/scsi/elx \
+             drivers/scsi/qedf drivers/scsi/qedi drivers/scsi/bnx2fc drivers/scsi/bnx2i drivers/scsi/be2iscsi \
+             drivers/scsi/cxgbi drivers/scsi/csiostor drivers/scsi/fnic drivers/scsi/snic drivers/scsi/fcoe \
+             drivers/scsi/libfc drivers/target drivers/nvme/target drivers/nvme/host/nvme-rdma.ko \
+             drivers/block/rbd.ko drivers/block/rnbd net/dsa \
+             fs/nfs fs/nfs_common fs/lockd fs/smb fs/ceph fs/afs fs/ocfs2 fs/gfs2 fs/9p \
+             net/sunrpc net/ceph net/9p; do
     rm -rf "${mods:?}/${dir}"
   done
 done
+rm -f "${DESTDIR}/usr/lib/udev/hwdb.bin" "${DESTDIR}/lib/udev/hwdb.bin"
 exit 0

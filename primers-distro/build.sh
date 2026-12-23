@@ -384,12 +384,16 @@ stage_finalize() {
   local initrd listing
   initrd="$(find "$CHROOT/boot" -maxdepth 1 -name 'initrd.img-*' | sort -V | tail -n1)"
   listing="$(in_chroot lsinitramfs "/boot/$(basename "$initrd")")"
-  for needed in /ahci.ko /nvme.ko /xhci-pci.ko /usb-storage.ko /usbhid.ko /hid-generic.ko /i915.ko scripts/casper; do
+  for needed in /ahci.ko /nvme.ko /megaraid_sas.ko /mpt3sas.ko /xhci-pci.ko /usb-storage.ko /uas.ko /usbhid.ko /hid-generic.ko /i915.ko scripts/casper; do
     grep -q -- "$needed" <<< "$listing" || die "initramfs lacks $needed"
   done
-  if grep -qE 'firmware/(amdgpu|nvidia|netronome)/' <<< "$listing"; then
-    die "initramfs still carries graphics/data-centre firmware (primers-trim didn't run)"
+  if grep -qE 'firmware/(amdgpu|nvidia|netronome)/|/kernel/drivers/net/|/hwdb\.bin$' <<< "$listing"; then
+    die "initramfs still carries graphics firmware, network drivers or udev's hardware database (primers-trim didn't run)"
   fi
+  # On a BIOS PC every MB is about 60 more disk reads before the kernel starts
+  # (docs/benchmarks.md): it was 82 MB before the network drivers went
+  local initrd_mb=$(( $(stat -c %s "$initrd") / 1000000 ))
+  (( initrd_mb <= 65 )) || die "initramfs is ${initrd_mb} MB (at most 65): see what grew, or trim it in primers-trim"
   log "initramfs: $(du -h "$initrd" | cut -f1)"
 
   log "Cleaning chroot"
