@@ -105,6 +105,7 @@ whether or not its branch still exists.
 | 47 | working branch, 1c07b57 | Plus: the login screen doesn't wait for the network; the wipe's two parts at the same time. **Five boots per profile** | median 69.1 s / 28.8 s, worst 69.7 s / 29.8 s | median 8.9 s / 4.5 s, worst 8.9 s / 4.5 s |
 | 50 | working branch, 1dbb334 | The same boot path, in a full release run (281 of 281 checks). Five boots per profile | median 69.3 s / 29.0 s, worst 72.9 s / 30.8 s | median 8.8 s / 4.5 s, worst 8.9 s / 4.6 s |
 | 54 | `master`, b151d94 | The v1.0.0-rc2 image (full release run, 281 of 281 checks). Five boots per profile | median 68.4 s / 28.5 s, worst 69.3 s / 29.4 s | median 5.2 s / 3.4 s, worst 5.4 s / 3.6 s |
+| 55 | working branch, 3fc2161 | Smaller initramfs again, 82 → 58 MB: the code of v1.0.0-rc3 (full release run, 281 of 281 checks). Five boots per profile | median 59.3 s / 28.4 s, worst 60.2 s / 29.1 s | median 5.5 s / 3.5 s, worst 5.5 s / 4.8 s |
 
 Run 54 boots the same way as runs 47 and 50; nothing in rc2 explains its
 faster SSD boots, so they may only reflect the runner it got. Its idle
@@ -134,6 +135,7 @@ the update checker (24 MB).
 | Fix | Effect |
 |---|---|
 | The initramfs carried AMD/NVIDIA graphics and data-centre network drivers and firmware (179 MB) that the boot loader reads before the kernel starts. A hook (`/etc/initramfs-tools/hooks/primers-trim`) leaves them out; they load from the system a few seconds later. Every disk, USB, keyboard and Intel graphics driver stays; the build checks both. | 179 → 82 MB; ISO 2.09 → 1.90 GB; power-on on the hard disk 126 → 73 s |
+| **The initramfs again (rc3).** Traced in a legacy BIOS virtual machine, the boot loader reads the kernel and initramfs in pieces of about 16 KB (6,145 reads for 101 MB), so every MB is about 60 reads. The hook now also leaves out all network cards, network filesystems, storage reached over a network or fibre channel, VMware and Intel's unused `xe` graphics, their firmware, and udev's hardware database. Drivers for local disks (SATA, NVMe, RAID cards), USB, keyboards and Intel graphics stay; the build checks them, and that the initramfs is at most 65 MB. | 82 → 58 MB; power-on to login on the hard disk 68.4 → 59.3 s (run 55); kernel to login unchanged |
 | No boot menu wait (it was 5 s on every boot). Shown for 10 s when another system is installed (Ubuntu's os-prober script) or with Shift/Esc; 10 s after an interrupted boot (was 30). The installer's settings match. | −5 s on every boot |
 | Services a lab PC doesn't use are no longer started at boot (packages kept; D-Bus starts blueman's and Avahi's helpers if anything asks): winbind, networkd-dispatcher, avahi-daemon, blueman-mechanism (22 s on the hard disk, in the way of the login screen), Ubuntu Pro units, apport. The fleet agent no longer starts the wait-for-network at every boot. | kernel to login 36 → 30 s (hard disk), 5.8 → 4.4 s (SSD) |
 | While an exam is on, the exam browser (its programs, libraries, Python bindings; ~220 MB of cache the kernel drops when memory is needed) is read into memory after the login screen is up and after `primers-exam start`, at the lowest CPU and disk priority (`primers-exam-prewarm.service`; 9.6 s on the hard disk, 2.7 s on the SSD). | sign-in to exam page 7.2 → 1.7 s on the hard disk |
@@ -143,11 +145,14 @@ the update checker (24 MB).
 
 ## Misses and the plan
 
-**Kernel to login screen on a hard disk: median under 30 s (28.8 s in
-run 47, 29.0 s in run 50); the worst of ten boots was 30.8 s.** Lab Mode's
-wipe still finishes before the login screen appears in every boot. Power-on to login on the hard disk still
-misses the 30 s target: **median 69.1 s, worst 69.7 s.** Where the time
-goes (seconds; ranges are over the five boots):
+**Kernel to login screen on a hard disk: median under 30 s (28.4 s in
+run 55); the worst of twenty boots (runs 47, 50, 54, 55) was 30.8 s.** Lab
+Mode's wipe still finishes before the login screen appears in every boot.
+Power-on to login on the hard disk still misses the 30 s target: **median
+59.3 s, worst 60.2 s (run 55)**, of which about 31 s pass before the kernel
+starts. The table is from run 47, before the initramfs went from 82 to
+58 MB; only its first row has changed much since (seconds; ranges are over
+the five boots):
 
 | Step | Hard disk | SSD |
 |---|---|---|
@@ -160,13 +165,15 @@ goes (seconds; ranges are over the five boots):
 | …of which the wipe itself (home and the rest at the same time) | 1.5–1.7 | 0.1 |
 | The display server and login screen starting | 1.8–4.5 | 1.6 |
 
-**1. Before the kernel: 40 s of the 69 s.** The test's hard disk counts
-every small read the boot loader makes against its ~120 operations a
-second, which is right for scattered reads but pessimistic for reading one
-long file: a real 7200 rpm disk reads 100 MB in about a second. The figure
-for a real hard disk is therefore not known from this test; the pilot
-measures it (the install checklist's stopwatch line, and `benchmark` in
-the Brain).
+**1. Before the kernel: about 31 s of the 59 s (40 of 69 before rc3).** The
+test's hard disk counts every small read the boot loader makes against its
+~120 operations a second, which is right for scattered reads but
+pessimistic for reading one long file. Applying a simple model of a 7200 rpm
+disk (a seek only when the head has to move, 110 MB/s) to the traced reads
+gives 2 to 3 s for the boot loader's part, before and after the change: an
+estimate, not a measurement. The figure for a real hard disk is therefore
+not known from this test; the pilot measures it (the install checklist's
+stopwatch line, and `benchmark` in the Brain).
 
 - Measure on real lab PCs with hard disks: `benchmark` in the Brain
   reports boot to login from the boot's own record (on UEFI PCs including
@@ -187,6 +194,12 @@ are mounted instead of after the basic system (which takes 9–11 s on this
 test's hard disk, so part of it could overlap); it would then run before
 AppArmor and the temporary-file setup, so it needs its own review and tests
 before it is done.
+
+**3. Tried and left out (rc3 work, software-emulated VM):** a larger kernel
+read-ahead for rotating disks (1 MB instead of 128 KB) made 13 % fewer
+reads before the login screen but read twice the data, with no time saved;
+recording one boot and reading the same blocks ahead in disk order on the
+next saved about 3 s of 45, too little for a new root service at boot.
 
 **Not measured yet:** real lab hardware (CPU, disk and graphics differ
 from a cloud VM: the pilot's `benchmark` reports fill this in); UEFI boots
