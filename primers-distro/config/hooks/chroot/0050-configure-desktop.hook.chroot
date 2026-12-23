@@ -1,5 +1,5 @@
 #!/bin/bash
-# PRIMERS OS — desktop look & feel, artwork, display manager
+# PRIMERS OS - desktop look & feel, artwork, display manager
 #
 # Artwork comes from the official logo pack (branding/primers-os-logo,
 # installed to /usr/share/primers/branding by build.sh). Brand rules: Night
