@@ -1,5 +1,5 @@
 """
-primers-exam — Exam Mode for computer-based tests (installed as /usr/bin/primers-exam).
+primers-exam - Exam Mode for computer-based tests (installed as /usr/bin/primers-exam).
 
        primers-exam probe URL                     which servers does the exam site need?
   sudo primers-exam start URL [--allow HOST[:PORT]]...   start an exam on this PC
