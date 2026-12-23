@@ -35,7 +35,8 @@ v1.0.0-rc1 tag was accepted without `target_commitish` and refused with it),
 so the workflow names the commit only when it creates the tag itself. It accepts an existing tag
 only if it points at exactly the commit that was built, and only if no
 release exists for it yet (`primers-distro/tools/check-release-tag.sh`,
-tested in CI); otherwise it stops before publishing anything.
+tested in CI); otherwise it stops before publishing anything. The one
+exception is a release that a failed upload left incomplete (below).
 
 The repository setting **Settings → Actions → General → Workflow
 permissions** can stay on either choice: the jobs ask for what they need
@@ -69,7 +70,23 @@ publish on its own when it finishes; when publishing an earlier run's ISO,
 cancel that build (Actions tab) and run the workflow with
 **reuse_run_id** as above.
 
-Either way nothing is published unless every build, signing and VM-test
+## When an upload fails
+
+A release is a hidden draft until every file is on GitHub with the right
+size and SHA-256 (`primers-distro/tools/publish-release.sh`, tested in CI);
+a failed upload is tried up to five times. If the run still fails at
+**Create release**, run the workflow again with the same **prerelease_tag**
+and the failed run's ID as **reuse_run_id**: it completes that release with
+the ISO already built and tested. It only does so for a pre-release on the
+same commit that is a draft or has no ISO, and never replaces a public file.
+
+This was added after the first attempt at v1.0.0-rc3 (run 56): every check
+passed, then GitHub's upload server failed on the ISO and left a public
+release with only the checksums.
+
+## What is never published
+
+Nothing is published unless every build, signing and VM-test
 step passed. A run started with **scenario: performance** (measurements,
 docs/benchmarks.md) refuses a tag and keeps no ISO, so it can't be
 published either. A tag that exists is never moved, and a release is never

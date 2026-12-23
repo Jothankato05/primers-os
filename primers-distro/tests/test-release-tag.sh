@@ -40,10 +40,10 @@ fixture() { printf '%s' "$2" > "$work/api/$(printf '%s' "$1" | tr '/?&=' '____')
 reset() { rm -f "$work/api/"*; fixture "repos/acme/os/releases?per_page=100" '[]'; }
 refs() { fixture "repos/acme/os/git/matching-refs/tags/v1.0.0-rc1" "$1"; }
 
-# run NAME WANT_EXIT WANT_OUTPUT [TAG] [COMMIT]
+# run NAME WANT_EXIT WANT_OUTPUT [TAG] [COMMIT] [finish]
 run() {
     local out rc=0
-    out=$("$check_tag" "${4:-v1.0.0-rc1}" "${5:-$built}" 2> "$work/err") || rc=$?
+    out=$("$check_tag" "${4:-v1.0.0-rc1}" "${5:-$built}" ${6:+"$6"} 2> "$work/err") || rc=$?
     if [ "$rc" -eq "$2" ] && [ "$out" = "$3" ]; then
         pass "$1"
     else
@@ -90,6 +90,41 @@ run "a short or malformed commit ID is refused" 1 "" v1.0.0-rc1 1111111
 
 reset; refs '[]'; rm -f "$work/api/"*releases*
 run "the releases can't be listed (API error): refused" 1 ""
+
+# "finish": only a pre-release an earlier attempt left incomplete
+on_built="[{\"ref\":\"refs/tags/v1.0.0-rc1\",\"object\":{\"type\":\"commit\",\"sha\":\"$built\"}}]"
+finish() { run "$1" "$2" "$3" "" "" finish; }
+release() { fixture "repos/acme/os/releases?per_page=100" "[$1]"; }
+sums='{"name":"SHA256SUMS","state":"uploaded"}'
+
+reset; refs "$on_built"
+finish "finish: no release yet is fine too" 0 existing
+
+release "{\"id\":7,\"tag_name\":\"v1.0.0-rc1\",\"draft\":false,\"prerelease\":true,\"assets\":[$sums]}"
+finish "finish: a public pre-release without an ISO can be completed" 0 existing
+run "without finish it is still refused" 1 ""
+
+release "{\"id\":7,\"tag_name\":\"v1.0.0-rc1\",\"draft\":false,\"prerelease\":true,\"assets\":[$sums,{\"name\":\"os.iso\",\"state\":\"starter\"}]}"
+finish "finish: an ISO whose upload never finished doesn't count" 0 existing
+
+release "{\"id\":7,\"tag_name\":\"v1.0.0-rc1\",\"draft\":false,\"prerelease\":true,\"assets\":[{\"name\":\"os.iso\",\"state\":\"uploaded\"}]}"
+finish "finish: a public release with its ISO is refused" 1 ""
+
+release "{\"id\":7,\"tag_name\":\"v1.0.0-rc1\",\"draft\":false,\"prerelease\":true,\"assets\":[{\"name\":\"os.iso.part0\",\"state\":\"uploaded\"}]}"
+finish "finish: a public release with a part of its ISO is refused" 1 ""
+
+release '{"id":7,"tag_name":"v1.0.0-rc1","draft":false,"prerelease":false,"assets":[]}'
+finish "finish: a final release is refused" 1 ""
+
+release '{"id":7,"tag_name":"v1.0.0-rc1","draft":true,"prerelease":true,"assets":[{"name":"os.iso","state":"uploaded"}]}'
+finish "finish: a draft pre-release can be completed" 0 existing
+
+release '{"id":7,"tag_name":"v1.0.0-rc1","draft":true,"prerelease":true,"assets":[]},{"id":9,"tag_name":"v1.0.0-rc1","draft":true,"prerelease":true,"assets":[]}'
+finish "finish: two releases for the tag are refused" 1 ""
+
+release '{"id":7,"tag_name":"v1.0.0-rc1","draft":false,"prerelease":true,"assets":[]}'
+refs "[{\"ref\":\"refs/tags/v1.0.0-rc1\",\"object\":{\"type\":\"commit\",\"sha\":\"$other\"}}]"
+finish "finish: a tag on another commit is still refused" 1 ""
 
 echo
 if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; exit 1; fi

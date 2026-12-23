@@ -233,26 +233,21 @@ jobs:
 
       - name: Create release
         if: steps.tag.outputs.tag != ''
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.tag.outputs.tag }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
           # A new tag is created on the exact commit built here; an existing one
           # is already on it (checked above), and then no commit is named
-          target_commitish: ${{ steps.tag.outputs.target }}
-          name: "PRIMERS OS ${{ steps.tag.outputs.tag }}"
-          body_path: release-notes.md
-          # Tags with a suffix (v1.0.0-rc1) are pre-releases. A final tag only
-          # makes a draft: publishing a final release is a deliberate, manual step.
-          prerelease: ${{ contains(steps.tag.outputs.tag, '-') }}
-          draft: ${{ !contains(steps.tag.outputs.tag, '-') }}
-          fail_on_unmatched_files: true
-          files: |
-            ${{ steps.files.outputs.split == 'true' && format('primers-distro/{0}.part*', steps.files.outputs.iso) || format('primers-distro/{0}', steps.files.outputs.iso) }}
-            primers-distro/SHA256SUMS
-            primers-distro/SHA256SUMS.sig
-            primers-distro/SHA256SUMS.pem
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET: ${{ steps.tag.outputs.target }}
+          ISO: ${{ steps.files.outputs.iso }}
+          SPLIT: ${{ steps.files.outputs.split }}
+        run: |
+          # Hidden until every file is uploaded and checked. Tags with a suffix
+          # (v1.0.0-rc1) then become public pre-releases; a final tag stays a
+          # draft: publishing a final release is a deliberate, manual step.
+          if [ "$SPLIT" = true ]; then images=("primers-distro/$ISO".part*); else images=("primers-distro/$ISO"); fi
+          primers-distro/tools/publish-release.sh "$TAG" release-notes.md \
+            "${images[@]}" primers-distro/SHA256SUMS primers-distro/SHA256SUMS.sig primers-distro/SHA256SUMS.pem
 
   # Publish what an earlier run of this workflow built and signed, without
   # building again: the artifact is checked against the signature that run
@@ -262,7 +257,7 @@ jobs:
   reuse:
     if: ${{ github.event.inputs.reuse_run_id }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     permissions:
@@ -328,8 +323,9 @@ jobs:
           fi
           # The tag must be new, or already on exactly the commit that run built
           # (made by hand: this token can't create a tag on a commit that changes
-          # workflow files); no release for it yet
-          state=$(primers-distro/tools/check-release-tag.sh "$TAG" "$sha")
+          # workflow files); no release for it yet, or one that a failed upload
+          # left incomplete
+          state=$(primers-distro/tools/check-release-tag.sh "$TAG" "$sha" finish)
           echo "Tag $TAG: $state"
           # Name the commit only for a new tag: a tag made by hand already names
           # it, and naming it again is refused (403) when it changes workflow files
@@ -404,21 +400,16 @@ jobs:
           cat release-notes.md
 
       - name: Create release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.tag.outputs.tag }}
-          target_commitish: ${{ steps.run.outputs.target }}
-          name: "PRIMERS OS ${{ steps.tag.outputs.tag }}"
-          body_path: release-notes.md
-          prerelease: true
-          fail_on_unmatched_files: true
-          files: |
-            ${{ steps.files.outputs.split == 'true' && format('release/{0}.part*', steps.files.outputs.iso) || format('release/{0}', steps.files.outputs.iso) }}
-            release/SHA256SUMS
-            release/SHA256SUMS.sig
-            release/SHA256SUMS.pem
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET: ${{ steps.run.outputs.target }}
+          ISO: ${{ steps.files.outputs.iso }}
+          SPLIT: ${{ steps.files.outputs.split }}
+          # Completes what a failed upload left behind (checked above)
+          FINISH: "true"
+        run: |
+          if [ "$SPLIT" = true ]; then images=("release/$ISO".part*); else images=("release/$ISO"); fi
+          primers-distro/tools/publish-release.sh "$TAG" release-notes.md \
+            "${images[@]}" release/SHA256SUMS release/SHA256SUMS.sig release/SHA256SUMS.pem
 
   # A fresh machine that has never seen the build downloads the published
   # pre-release and runs the verification commands exactly as the release
