@@ -104,6 +104,12 @@ whether or not its branch still exists.
 | 46 | `-perf4`, 2ced8a5 | Lab Mode's boot reset starts fewer programs; journal capped | 73.2 s / 28.2 s | 8.8 s / 4.3 s |
 | 47 | working branch, 1c07b57 | Plus: the login screen doesn't wait for the network; the wipe's two parts at the same time. **Five boots per profile** | median 69.1 s / 28.8 s, worst 69.7 s / 29.8 s | median 8.9 s / 4.5 s, worst 8.9 s / 4.5 s |
 | 50 | working branch, 1dbb334 | The same boot path, in a full release run (281 of 281 checks). Five boots per profile | median 69.3 s / 29.0 s, worst 72.9 s / 30.8 s | median 8.8 s / 4.5 s, worst 8.9 s / 4.6 s |
+| 54 | `master`, b151d94 | The v1.0.0-rc2 image (full release run, 281 of 281 checks). Five boots per profile | median 68.4 s / 28.5 s, worst 69.3 s / 29.4 s | median 5.2 s / 3.4 s, worst 5.4 s / 3.6 s |
+
+Run 54 boots the same way as runs 47 and 50; nothing in rc2 explains its
+faster SSD boots, so they may only reflect the runner it got. Its idle
+memory was 349 / 326 MB at the login screen and 421 / 433 MB at the lab
+desktop, and sign-in to the exam page 1.71 / 0.74 s (hard disk / SSD).
 
 Runs 33 to 46 booted each profile once; one boot can be a second or two
 either way (runs 36 and 44 booted the same boot path: 30.5 and 31.9 s).
