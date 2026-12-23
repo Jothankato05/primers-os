@@ -149,6 +149,7 @@ jobs:
             tests/test-image-perms.sh tests/vm/install.sh \
             overlays/usr/lib/primers/installer/sfdisk tests/test-installer-sfdisk.sh \
             tools/check-release-tag.sh tests/test-release-tag.sh \
+            tools/publish-release.sh tests/test-publish-release.sh \
             tests/cbt/moodle/setup.sh tests/cbt/tcexam/setup.sh overlays/usr/bin/primers-fleet \
             overlays/etc/initramfs-tools/hooks/primers-trim overlays/usr/lib/primers/exam-prewarm \
             overlays/usr/bin/primers-reduce-motion overlays/usr/bin/primers-id \
@@ -157,6 +158,8 @@ jobs:
         run: sudo primers-distro/tests/test-image-perms.sh
       - name: Release tag check (a release only on a new tag, or on one already on the built commit)
         run: primers-distro/tests/test-release-tag.sh
+      - name: Release publishing (hidden until every file is uploaded; failed uploads)
+        run: primers-distro/tests/test-publish-release.sh
       - name: Installer sfdisk correction (fake sfdisk, and a real GPT disk on a loop device)
         run: sudo primers-distro/tests/test-installer-sfdisk.sh
       - name: VM test harness compiles

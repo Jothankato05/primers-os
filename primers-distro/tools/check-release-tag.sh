@@ -1,5 +1,5 @@
 #!/bin/bash
-# check-release-tag.sh TAG COMMIT
+# check-release-tag.sh TAG COMMIT [finish]
 #
 # Before a release is published for TAG on COMMIT (the commit that was
 # built). Prints "new" when the tag doesn't exist yet (the release creates
@@ -11,11 +11,16 @@
 # release for TAG already exists. Any API error fails too: nothing is
 # published on a guess.
 #
+# With "finish", one pre-release that an earlier attempt left incomplete is
+# let through, for publish-release.sh to complete: a draft, or a public one
+# without a finished ISO (the tag check above still holds).
+#
 # Needs gh with GH_TOKEN, and GITHUB_REPOSITORY.
 set -euo pipefail
 
-tag=${1:?usage: check-release-tag.sh TAG COMMIT}
-commit=${2:?usage: check-release-tag.sh TAG COMMIT}
+tag=${1:?usage: check-release-tag.sh TAG COMMIT [finish]}
+commit=${2:?usage: check-release-tag.sh TAG COMMIT [finish]}
+finish=${3:-}
 repo=${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}
 
 if ! printf '%s' "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
@@ -44,10 +49,16 @@ fi
 
 # Drafts included (the token can see them); paginated
 existing=$(gh api --paginate "repos/$repo/releases?per_page=100" \
-    --jq ".[] | select(.tag_name == \"$tag\") | \"\(.id) draft=\(.draft)\"")
+    --jq ".[] | select(.tag_name == \"$tag\") | \"\(.id) draft=\(.draft) prerelease=\(.prerelease) iso=\([.assets[]? | select(.state == \"uploaded\" and (.name | test(\"[.]iso([.]part[0-9])?\$\")))] | length)\"")
 if [ -n "$existing" ]; then
-    echo "::error::a release for $tag already exists ($existing); it is not replaced" >&2
-    exit 1
+    if [ "$finish" = finish ] \
+        && grep -qxE '[0-9]+ (draft=true prerelease=true iso=[0-9]+|draft=false prerelease=true iso=0)' <<< "$existing" \
+        && [ "$(wc -l <<< "$existing")" -eq 1 ]; then
+        echo "The release for $tag is incomplete ($existing) and can be completed" >&2
+    else
+        echo "::error::a release for $tag already exists ($existing); it is not replaced" >&2
+        exit 1
+    fi
 fi
 
 echo "$state"
