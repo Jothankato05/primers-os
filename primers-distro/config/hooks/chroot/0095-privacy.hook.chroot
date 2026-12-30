@@ -8,11 +8,6 @@
 # Ubuntu's message-of-the-day news and Ubuntu Pro's timer don't run.
 set -euo pipefail
 
-chmod 0755 /usr/bin/primers-privacy
-chmod 0644 /etc/primers/privacy.conf /etc/systemd/journald.conf.d/90-primers-retention.conf \
-           /etc/firefox/policies/policies.json
-systemctl enable primers-privacy-retention.timer
-
 # Ubuntu's motd news fetches motd.ubuntu.com with details of the PC in its
 # request; Ubuntu Pro's timer and apport's report timer aren't needed
 printf 'ENABLED=0\n' > /etc/default/motd-news

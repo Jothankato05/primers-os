@@ -1,0 +1,18 @@
+Package: primers-os
+Version: @VERSION@
+Architecture: all
+Maintainer: Primers <https://github.com/Jothankato05/primers-os/issues>
+Installed-Size: @SIZE@
+Protected: yes
+Priority: important
+Section: admin
+Homepage: https://primersgroup.ng
+Depends: python3 (>= 3.10), python3-psutil, python3-cryptography, python3-pil, python3-gi,
+ gir1.2-gtk-3.0, gir1.2-webkit2-4.0, gir1.2-nm-1.0, unattended-upgrades, lightdm, lightdm-gtk-greeter,
+ openbox, tint2, network-manager, nftables, policykit-1, zenity, xsel, x11-xkb-utils, xterm,
+ plymouth, plymouth-theme-spinner, grub-common, grub2-common, fonts-noto-core, initramfs-tools
+Description: PRIMERS OS: exams, shared labs and study for campus PCs
+ Everything PRIMERS OS adds to Ubuntu: Lab, Study and Exam Mode, control of
+ a lab's PCs (primers-fleet), Primers ID, the PRIMERS Brain and its knowledge
+ base, Primers Lite Bee, and the look. Updates come from the PRIMERS OS update
+ source and never install during an exam.

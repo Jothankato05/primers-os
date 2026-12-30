@@ -1,5 +1,5 @@
 #!/bin/bash
-# PRIMERS OS - bootloader defaults and CPU governor for installed systems
+# PRIMERS OS - bootloader defaults and services for installed systems
 set -euo pipefail
 
 # Boot menu (docs/benchmarks.md): no wait on a PC with only PRIMERS OS (hold
@@ -21,47 +21,6 @@ GRUB_THEME="/usr/share/grub/themes/primers/theme.txt"
 GRUB_GFXMODE="1920x1080,1280x720,auto"
 GRUB_DISABLE_OS_PROBER=false
 EOF
-
-# Performance CPU governor while on mains power; the kernel default
-# (powersave/schedutil) is kept on battery so laptops don't drain.
-install -d /usr/lib/primers
-cat > /usr/lib/primers/perf-governor <<'EOF'
-#!/bin/sh
-on_ac=1
-for ps in /sys/class/power_supply/*; do
-  [ -r "$ps/type" ] || continue
-  if [ "$(cat "$ps/type")" = "Mains" ]; then
-    on_ac="$(cat "$ps/online" 2>/dev/null || echo 1)"
-    break
-  fi
-done
-[ "$on_ac" = "1" ] || exit 0
-for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
-  [ -w "$f" ] && echo performance > "$f" 2>/dev/null || true
-done
-exit 0
-EOF
-chmod 0755 /usr/lib/primers/perf-governor
-
-cat > /etc/systemd/system/primers-perf.service <<'EOF'
-[Unit]
-Description=PRIMERS OS CPU performance governor (on AC power)
-After=multi-user.target
-
-[Service]
-Type=oneshot
-ExecStart=/usr/lib/primers/perf-governor
-RemainAfterExit=yes
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-# Data Saver: background downloads wait for unmetered networks
-# (drop-ins for apt-daily, apt-daily-upgrade and fwupd-refresh ship in overlays)
-chmod 0755 /usr/lib/primers/unmetered-network
-
-systemctl enable primers-perf.service
 
 # Services a lab PC doesn't use, started at every boot and competing for the
 # disk (docs/benchmarks.md). The packages stay; blueman's and Avahi's start
@@ -85,7 +44,6 @@ done
 systemctl enable zramswap.service 2>/dev/null || true
 
 # A small system journal: less to open and write at boot (docs/benchmarks.md)
-chmod 0644 /etc/systemd/journald.conf.d/80-primers-journal-size.conf
 grep -qx 'SystemMaxUse=200M' /etc/systemd/journald.conf.d/80-primers-journal-size.conf \
   || { echo "E: the journal's size cap is missing" >&2; exit 1; }
 

@@ -1,0 +1,58 @@
+#!/bin/bash
+# PRIMERS OS - updates of installed PCs (docs/decisions/0009-updates.md):
+# checks that this image will update itself, and only as it should
+set -euo pipefail
+
+[ "$(dpkg-query -W -f='${Status}' primers-os)" = "install ok installed" ]
+[ ! -e /var/lib/primers/updating ] || { echo "E: the package's setup didn't finish" >&2; exit 1; }
+systemctl is-enabled primers-updates-recover.service | grep -qx enabled
+
+# Every PRIMERS file is the package's own (settings aside, hooks may not edit them)
+changed=$(dpkg --verify primers-os)
+[ -z "$changed" ] || { echo "E: changed after the package was installed:" >&2; echo "$changed" >&2; exit 1; }
+
+# The daily update is on
+for key in Update-Package-Lists Unattended-Upgrade; do
+  value=$(apt-config shell v "APT::Periodic::$key")
+  [ "$value" = "v='1'" ] || { echo "E: APT::Periodic::$key is ${value:-not set}" >&2; exit 1; }
+done
+# ...and it accepts Ubuntu's security updates and Firefox's. The updater names
+# Ubuntu's origins after the system's name, which here is PRIMERS OS, so
+# without 51primers-updates it installs nothing at all
+python3 - <<'PY'
+import importlib.machinery
+import importlib.util
+import apt_pkg
+loader = importlib.machinery.SourceFileLoader("uu", "/usr/bin/unattended-upgrade")
+uu = importlib.util.module_from_spec(importlib.util.spec_from_loader("uu", loader))
+loader.exec_module(uu)
+apt_pkg.init()
+allowed = uu.get_allowed_origins()
+
+
+class Origin:
+    def __init__(self, origin, archive, label, site):
+        self.origin, self.archive, self.label, self.site = origin, archive, label, site
+        self.codename, self.component, self.trusted = "jammy", "main", True
+
+
+for name, origin, want in (
+        ("Ubuntu security", Origin("Ubuntu", "jammy-security", "Ubuntu", "security.ubuntu.com"), True),
+        ("Ubuntu release", Origin("Ubuntu", "jammy", "Ubuntu", "archive.ubuntu.com"), True),
+        ("Ubuntu backports", Origin("Ubuntu", "jammy-backports", "Ubuntu", "archive.ubuntu.com"), False),
+        ("PRIMERS OS", Origin("PRIMERS", "stable", "PRIMERS", "updates.example"), True),
+        ("Firefox", Origin("mozilla", "mozilla", "Mozilla", "packages.mozilla.org"), True),
+        ("a PPA", Origin("LP-PPA-x", "jammy", "x", "ppa.launchpadcontent.net"), False)):
+    assert uu.is_allowed_origin(origin, allowed) is want, (name, allowed)
+assert uu.dpkg_conffile_prompt() is False, "updates would stop to ask about changed settings"
+print("[PRIMERS] automatic updates: Ubuntu security, Firefox and PRIMERS OS")
+PY
+
+# The update source is there exactly when this build carries the key
+if [ -s /usr/share/keyrings/primers-updates.asc ]; then
+  grep -q '^deb \[signed-by=/usr/share/keyrings/primers-updates.asc\] https://' /etc/apt/sources.list.d/primers.list
+  echo "[PRIMERS] update source: $(grep '^deb' /etc/apt/sources.list.d/primers.list)"
+else
+  [ ! -e /etc/apt/sources.list.d/primers.list ]
+  echo "[PRIMERS] W: this build has no update key, so no PRIMERS updates"
+fi

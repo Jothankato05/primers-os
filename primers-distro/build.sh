@@ -25,7 +25,6 @@
 set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$HERE/.." && pwd)"
 # shellcheck source=config/build.conf
 source "$HERE/config/build.conf"
 
@@ -292,59 +291,36 @@ stage_packages() {
 stage_customize() {
   mount_chroot
 
-  log "Applying filesystem overlays"
-  install_tree "$HERE/overlays" "$CHROOT"
+  log "Installing Calamares configuration -> /etc/calamares"
+  rm -rf "$CHROOT/etc/calamares"
+  install -d -m 0755 "$CHROOT/etc/calamares"
+  install_tree "$HERE/installer/calamares" "$CHROOT/etc/calamares"
 
-  log "Installing PRIMERS brain -> /usr/share/primers/brain"
-  rm -rf "$CHROOT/usr/share/primers/brain"
-  install -d -m 0755 "$CHROOT/usr/share/primers/brain"
-  install_tree "$REPO_ROOT/primers-os" "$CHROOT/usr/share/primers/brain" \
-      --exclude='./logs' --exclude='__pycache__' --exclude='*.pyc' \
-      --exclude='./tests' --exclude='./.pytest_cache' --exclude='./CHANGELOG.md'
-  chown -R root:root "$CHROOT/usr/share/primers"
+  # The PRIMERS layer is one package, the same that updates installed PCs
+  # (docs/decisions/0009-updates.md). Files of Ubuntu's own packages that
+  # PRIMERS OS replaces are copied beside it.
+  log "Copying files that belong to Ubuntu's packages"
+  local f
+  while read -r f; do
+    install -D -m 0644 -o root -g root "$HERE/overlays/$f" "$CHROOT/$f"
+  done < "$HERE/package/image-only"
 
-  # The project's documentation, offline on every PC (pilot guide,
-  # benchmarks, decisions); systemd units link to it
-  log "Installing documentation -> /usr/share/doc/primers"
-  install_tree "$REPO_ROOT/docs" "$CHROOT/usr/share/doc/primers"
+  log "Building and installing the primers-os package"
+  rm -rf "$WORK/deb"
+  local deb
+  deb="$("$HERE/tools/build-deb.sh" "$WORK/deb")"
+  cp "$deb" "$CHROOT/tmp/primers-os.deb"
+  # confnew: when a build resumes from here, the image gets the current files
+  in_chroot dpkg --force-confnew --force-confmiss --install /tmp/primers-os.deb
+  rm -f "$CHROOT/tmp/primers-os.deb"
   [ -f "$CHROOT/usr/share/doc/primers/pilot-guide.md" ] && [ -f "$CHROOT/usr/share/doc/primers/benchmarks.md" ] \
     || die "documentation missing from the image"
-
-  # The Primers knowledge base (Ask Primers): one source in the repository,
-  # docs/knowledge/PRIMERS_KNOWLEDGE.md, installed where the brain loads it
-  log "Installing the knowledge base -> /usr/share/primers/knowledge"
-  install -D -m 0644 -o root -g root "$REPO_ROOT/docs/knowledge/PRIMERS_KNOWLEDGE.md" \
-    "$CHROOT/usr/share/primers/knowledge/PRIMERS_KNOWLEDGE.md"
   in_chroot python3 -I -c 'import sys; sys.path.insert(0, "/usr/share/primers/brain")
 from services.knowledge.engine import KnowledgeBase, INSTALLED
 k = KnowledgeBase()
 assert k.path == INSTALLED and k.available and len(k.faqs) >= 10, (k.path, len(k.chunks))
 print(f"knowledge base: {len(k.chunks)} sections, {len(k.faqs)} ready answers")' \
     || die "the brain doesn't load the knowledge base"
-  find "$CHROOT/usr/share/primers/brain" -type d -exec chmod 0755 {} +
-  find "$CHROOT/usr/share/primers/brain" -type f -exec chmod 0644 {} +
-
-  log "Installing Primers OS brand assets -> /usr/share/primers/branding"
-  rm -rf "$CHROOT/usr/share/primers/branding"
-  install -d -m 0755 "$CHROOT/usr/share/primers/branding"
-  cp -r "$REPO_ROOT/branding/primers-os-logo/png" "$REPO_ROOT/branding/primers-os-logo/svg" \
-        "$CHROOT/usr/share/primers/branding/"
-  find "$CHROOT/usr/share/primers/branding" -type d -exec chmod 0755 {} +
-  find "$CHROOT/usr/share/primers/branding" -type f -exec chmod 0644 {} +
-
-  log "Installing Primers Lite Bee -> /usr/share/primers/lite-bee"
-  rm -rf "$CHROOT/usr/share/primers/lite-bee"
-  install -d -m 0755 "$CHROOT/usr/share/primers/lite-bee"
-  install_tree "$REPO_ROOT/primers-lite-bee/litebee" "$CHROOT/usr/share/primers/lite-bee/litebee" \
-      --exclude='__pycache__' --exclude='*.pyc'
-  install -m 0755 "$REPO_ROOT/primers-lite-bee/lite-bee" "$CHROOT/usr/bin/lite-bee"
-  find "$CHROOT/usr/share/primers/lite-bee" -type d -exec chmod 0755 {} +
-  find "$CHROOT/usr/share/primers/lite-bee" -type f -exec chmod 0644 {} +
-
-  log "Installing Calamares configuration -> /etc/calamares"
-  rm -rf "$CHROOT/etc/calamares"
-  install -d -m 0755 "$CHROOT/etc/calamares"
-  install_tree "$HERE/installer/calamares" "$CHROOT/etc/calamares"
 
   log "Configuring live session (casper)"
   cat > "$CHROOT/etc/casper.conf" <<EOF

@@ -1,0 +1,12 @@
+# PRIMERS OS: Windows programs open with primers-compat (Wine; each account's
+# Wine folder is made the first time), web links with Primers Lite Bee
+[Default Applications]
+application/x-ms-dos-executable=primers-compat.desktop
+application/x-msdos-program=primers-compat.desktop
+application/x-msdownload=primers-compat.desktop
+application/x-msi=primers-compat.desktop
+application/x-ms-shortcut=primers-compat.desktop
+text/html=lite-bee.desktop
+application/xhtml+xml=lite-bee.desktop
+x-scheme-handler/http=lite-bee.desktop
+x-scheme-handler/https=lite-bee.desktop

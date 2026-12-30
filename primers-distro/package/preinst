@@ -1,0 +1,17 @@
+#!/bin/sh
+# primers-os: before its files change
+set -e
+case "$1" in
+  install|upgrade)
+    # apt asks /usr/lib/primers/updates-allowed; this covers dpkg used directly
+    if [ -e /etc/primers/exam.conf ]; then
+      echo "primers-os: an exam is running on this PC. End it first: sudo primers-exam stop" >&2
+      exit 1
+    fi
+    # Until postinst removes it, a restart finishes this update
+    # (primers-updates-recover.service)
+    mkdir -p /var/lib/primers
+    echo "$1 ${2:-}" > /var/lib/primers/updating
+    sync -f /var/lib/primers/updating
+    ;;
+esac

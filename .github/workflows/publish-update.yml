@@ -1,0 +1,182 @@
+name: Publish an update for installed PCs
+
+# docs/updates.md. "pilot" builds the primers-os package from master, tests it
+# on a PC installed from the latest released ISO, and offers it to the pilot
+# lab. "stable" offers every PC what the pilot lab runs: the same file, not
+# built again.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "pilot: build, test and offer the new version to the pilot lab. stable: offer every PC the version the pilot lab runs."
+        type: choice
+        options:
+          - pilot
+          - stable
+        default: pilot
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-update
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CHANNEL: ${{ github.event.inputs.channel }}
+
+jobs:
+  package:
+    name: Build and check
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The signing key is set up
+        env:
+          UPDATES_KEY: ${{ secrets.UPDATES_KEY }}
+        run: |
+          [ -s primers-distro/config/primers-updates.asc ] || { echo "::error::primers-distro/config/primers-updates.asc is missing (docs/updates.md, first-time setup)"; exit 1; }
+          [ -n "$UPDATES_KEY" ] || { echo "::error::the repository secret UPDATES_KEY is missing (docs/updates.md, first-time setup)"; exit 1; }
+      - name: Build the package
+        id: build
+        if: env.CHANNEL == 'pilot'
+        run: |
+          deb=$(primers-distro/tools/build-deb.sh update)
+          echo "sha256=$(sha256sum "$deb" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "$deb"
+      - name: Its version is higher than the published one
+        if: env.CHANNEL == 'pilot'
+        run: |
+          # A trial with a throwaway key would only prove the tool; compare here
+          if git fetch -q --depth=1 origin updates 2>/dev/null; then
+            git worktree add -q site FETCH_HEAD
+            published=$(primers-distro/tools/update-repo.sh show site | sed -n 's/^pilot: //p')
+            new=$(cat primers-distro/package/VERSION)
+            if [ -n "$published" ] && ! dpkg --compare-versions "$new" gt "$published"; then
+              echo "::error::the pilot lab already has $published: raise primers-distro/package/VERSION (now $new)"
+              exit 1
+            fi
+          fi
+      - name: Package test (install, update, repair on a clean Ubuntu 22.04)
+        if: env.CHANNEL == 'pilot'
+        run: docker run --rm -v "$PWD:/src:ro" ubuntu:22.04 bash /src/primers-distro/tests/test-package.sh
+      - uses: actions/upload-artifact@v4
+        if: env.CHANNEL == 'pilot'
+        with:
+          name: update
+          path: update/
+          retention-days: 14
+
+  vm-test:
+    name: Update a PC installed from the latest release
+    if: github.ref == 'refs/heads/master' && github.event.inputs.channel == 'pilot'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sigstore/cosign-installer@v3.7.0
+      - name: Download the latest released ISO and check its signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir iso
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq 'map(select(.draft | not)) | .[0].tag_name')
+          echo "Release: $tag"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir iso
+          cd iso
+          cosign verify-blob SHA256SUMS --signature SHA256SUMS.sig --certificate SHA256SUMS.pem \
+            --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/\.github/workflows/build-iso\.yml@" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          if ls ./*.part0 >/dev/null 2>&1; then
+            iso=$(basename "$(ls ./*.part0)" .part0)
+            cat "$iso".part* > "$iso"
+          fi
+          sha256sum -c SHA256SUMS --ignore-missing
+      - name: VM tools
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf python3-pil python3-cryptography
+      - name: Update it (signatures, exams, pauses, settings, power cuts)
+        run: python3 primers-distro/tests/vm/run_vm_tests.py updates --iso "$(ls iso/*.iso | head -n1)" --out vm-results/updates
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vm-test-results
+          path: vm-results/
+
+  publish:
+    name: Publish
+    needs: [package, vm-test]
+    if: >-
+      always() && github.ref == 'refs/heads/master' && needs.package.result == 'success' &&
+      (needs.vm-test.result == 'success' || (github.event.inputs.channel == 'stable' && needs.vm-test.result == 'skipped'))
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write     # the "updates" branch keeps what is published
+      pages: write        # GitHub Pages serves it to the PCs
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: env.CHANNEL == 'pilot'
+        with:
+          name: update
+          path: update
+      - name: Sign and add it
+        env:
+          UPDATES_KEY: ${{ secrets.UPDATES_KEY }}
+          TESTED: ${{ needs.package.outputs.sha256 }}
+        run: |
+          if git fetch -q origin updates 2>/dev/null; then
+            git worktree add -q -B updates site FETCH_HEAD
+          else
+            git worktree add -q --detach site
+            git -C site checkout -q --orphan updates
+            git -C site rm -rfq .
+          fi
+          if [ "$CHANNEL" = pilot ]; then
+            deb=$(ls update/primers-os_*_all.deb)
+            echo "$TESTED  $deb" | sha256sum -c
+            primers-distro/tools/update-repo.sh add site "$deb"
+          else
+            primers-distro/tools/update-repo.sh promote site
+          fi
+          touch site/.nojekyll
+          primers-distro/tools/update-repo.sh show site | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir public
+          tar -C site --exclude=./.git -cf - . | tar -C public -xf -
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - name: Keep what was published (branch "updates")
+        run: |
+          git -C site add -A
+          git -C site -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "$CHANNEL: $(primers-distro/tools/update-repo.sh show site | sed -n "s/^$CHANNEL: //p")"
+          git -C site push -q origin HEAD:refs/heads/updates
+      - uses: actions/deploy-pages@v4
+        id: pages
+      - name: PCs can read it
+        run: |
+          # shellcheck source=/dev/null
+          source primers-distro/config/build.conf
+          for _ in $(seq 20); do
+            if curl -fsS "$UPDATES_URL/dists/$CHANNEL/InRelease" | cmp -s - "site/dists/$CHANNEL/InRelease"; then
+              echo "$UPDATES_URL serves the new $CHANNEL release"; exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::$UPDATES_URL/dists/$CHANNEL doesn't serve what was published"; exit 1

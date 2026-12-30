@@ -2021,11 +2021,199 @@ def privacy_scenario(vm: VM, suite: Suite) -> None:
     c("primers-exam log --export makes the same files for the exam log", r.rc == 0, r.out + r.err)
 
 
+# ------------------------------------------------------------------ #
+#  Updates of installed PCs (ADR 0009)
+# ------------------------------------------------------------------ #
+
+UPDATES_PORT = 8790
+DISTRO = os.path.dirname(os.path.dirname(HERE))
+
+# Every list apt has, each asked: would the daily update install from it?
+ORIGINS_ALLOWED = """
+import importlib.machinery, importlib.util, sys
+import apt
+loader = importlib.machinery.SourceFileLoader("uu", "/usr/bin/unattended-upgrade")
+uu = importlib.util.module_from_spec(importlib.util.spec_from_loader("uu", loader))
+loader.exec_module(uu)
+allowed = uu.get_allowed_origins()
+seen = set()
+for pkg in apt.Cache():
+    for v in pkg.versions:
+        for o in v.origins:
+            if o.site:
+                seen.add((o.site, o.archive, uu.is_allowed_origin(o, allowed)))
+for row in sorted(seen):
+    print(*row)
+"""
+
+
+def updates_scenario(vm: VM, suite: Suite) -> None:
+    """An installed PC updates itself from a signed source on this machine:
+    built from this checkout, with keys made for this run. The ISO may be an
+    earlier release: that is how an update is tested before it is published."""
+    c = suite.check
+    global INSTALLER
+    INSTALLER = "script"
+    work = tempfile.mkdtemp(prefix="primers-updates-")
+    site = os.path.join(work, "site")
+    url = f"http://10.0.2.2:{UPDATES_PORT}/site"
+    env = {**os.environ, "UPDATES_URL": url, "UPDATES_PUBLIC_KEY": f"{work}/key/primers-updates.asc"}
+
+    def tool(name: str, *args: str, **more: str) -> str:
+        r = subprocess.run([os.path.join(tree, "tools", name), *args], env={**env, **more},
+                           capture_output=True, text=True)
+        if r.returncode:
+            raise VMError(f"{name} {args}: {r.stdout}{r.stderr}")
+        return r.stdout.strip()
+
+    # A copy of the checkout, so a test release can differ from it
+    root = os.path.join(work, "src")
+    for part in ("branding", "docs", "primers-lite-bee", "primers-os"):
+        shutil.copytree(os.path.join(DISTRO, "..", part), os.path.join(root, part))
+    tree = os.path.join(root, "primers-distro")
+    for part in ("overlays", "package", "tools", "config"):
+        shutil.copytree(os.path.join(DISTRO, part), os.path.join(tree, part))
+    for name in ("key", "other"):
+        tool("make-update-key.sh", f"{work}/{name}")
+    with open(f"{work}/key/primers-updates-PRIVATE.asc", encoding="ascii") as f:
+        env["UPDATES_KEY"] = f.read()
+    with open(f"{work}/other/primers-updates-PRIVATE.asc", encoding="ascii") as f:
+        other = {"UPDATES_KEY": f.read(), "UPDATES_PUBLIC_KEY": f"{work}/other/primers-updates.asc"}
+    # Test only: a release whose setup waits when asked to, to cut the power in it
+    setup = os.path.join(tree, "overlays", "usr", "lib", "primers", "setup")
+    with open(setup, encoding="utf-8") as f:
+        text = f.read()
+    with open(setup, "w", encoding="utf-8") as f:
+        f.write(text.replace("set -euo pipefail\n",
+                             "set -euo pipefail\nif [ -e /run/slow-update ]; then sleep 900; fi\n", 1))
+    serve(work, UPDATES_PORT)
+
+    if not install_from_live(vm, suite):
+        return
+    have = vm.sh("dpkg-query -W -f='${Version}' primers-os").out
+    if not c("PRIMERS OS is a package on the installed PC", bool(have)):
+        return
+    suite.note(f"installed: {have}")
+
+    def release(n: int, **more: str) -> str:
+        version = f"{have}+vmtest{n}"
+        tool("update-repo.sh", "add", site, tool("build-deb.sh", "--version", version, f"{work}/debs", **more), **more)
+        tool("update-repo.sh", "promote", site, **more)
+        return version
+
+    def installed() -> str:
+        return vm.sh("dpkg-query -W -f='${Status} ${Version}' primers-os").out
+
+    def whole(version: str) -> bool:
+        """Installed, nothing unfinished, every program file as packaged."""
+        return (installed() == f"install ok installed {version}"
+                and vm.sh("test -e /var/lib/primers/updating").rc != 0
+                and not [line for line in vm.sh("dpkg --verify primers-os").out.splitlines() if " c " not in line])
+
+    def daily(timeout: int = 1200) -> str:
+        """What the timers do every day, as if a day had passed."""
+        r = vm.sh("rm -f /var/lib/apt/periodic/*; systemctl start apt-daily.service; "
+                  "systemctl start apt-daily-upgrade.service; "
+                  "systemctl show -p Result -p ExecMainStatus apt-daily-upgrade.service; "
+                  "tail -n 15 /var/log/unattended-upgrades/unattended-upgrades.log", timeout=timeout)
+        return r.out + r.err
+
+    # 1. With the sources as shipped: Ubuntu's security updates and Firefox
+    # count as automatic (the check ISO builds make, now with the real archives)
+    r = vm.sh("apt-get update -q 2>&1 | tail -n 3", timeout=600)
+    lists = vm.run(["/usr/bin/python3", "-"], input_text=ORIGINS_ALLOWED, timeout=300)
+    rows = [line.split() for line in lists.out.splitlines()]
+    c("Ubuntu's security updates and Firefox's install by themselves",
+      any(a == "jammy-security" and ok == "True" for _, a, ok in rows)
+      and any(site_ == "packages.mozilla.org" and ok == "True" for site_, _, ok in rows), r.out + lists.out + lists.err)
+    c("the daily update is switched on",
+      vm.sh("systemctl is-enabled apt-daily.timer apt-daily-upgrade.timer").out.split() == ["enabled"] * 2)
+
+    # From here on only our source, so the runs are quick and the same each time
+    vm.sh("mkdir -p /root/sources && mv /etc/apt/sources.list /etc/apt/sources.list.d/* /root/sources/; "
+          "touch /etc/apt/sources.list")
+    with open(env["UPDATES_PUBLIC_KEY"], encoding="ascii") as f:
+        vm.run(["/usr/bin/tee", "/usr/share/keyrings/primers-updates.asc"], input_text=f.read())
+    vm.sh(f"echo {url} > /usr/share/primers/updates-url && primers-updates write-source && "
+          "sed -i 's/^name =.*/name = Test University/' /etc/primers/privacy.conf && primers-lab enable && "
+          "systemctl disable primers-perf.service", timeout=300)
+
+    # 2. Someone else's signature
+    release(1, **other)
+    log = daily()
+    c("an update signed with another key is refused", installed() == f"install ok installed {have}", log)
+    shutil.rmtree(site)
+
+    # 3. During an exam nothing installs; after it the update arrives by itself
+    new = release(2)
+    vm.sh(f"echo '10.0.2.2 {EXAM_HOST}' >> /etc/hosts")
+    r = vm.sh(f"primers-exam start {EXAM_URL}", timeout=900)
+    c("setup: an exam is running", r.rc == 0, r.out + r.err)
+    log = daily()
+    c("the daily update waits while an exam runs", installed() == f"install ok installed {have}", log)
+    r = vm.sh("primers-updates now; apt-get update -q; apt-get install -y primers-os", timeout=300)
+    c("nor can it be started by hand", r.rc != 0 and installed() == f"install ok installed {have}", r.out + r.err)
+    c("the exam's locks are untouched", "Exam Mode: ON" in vm.sh("primers-exam status").out)
+    vm.sh("primers-exam stop", timeout=900)
+    vm.sh("primers-updates pause 3")
+    log = daily()
+    c("nothing installs while staff paused updates", installed() == f"install ok installed {have}", log)
+    vm.sh("primers-updates resume")
+    log = daily()
+    c("after the exam the update installs by itself", whole(new), installed() + log)
+    st = vm.sh("primers-updates status").out
+    c("primers-updates shows the new version", st.startswith(f"PRIMERS OS {new}\n"), st)
+    c("the PC keeps its settings: the school's name, Lab Mode, a service switched off",
+      vm.sh("grep -qx 'name = Test University' /etc/primers/privacy.conf && "
+            "systemctl is-enabled primers-lab-reset.service && test -s /etc/primers/lab.conf").rc == 0
+      and vm.sh("systemctl is-enabled primers-perf.service").out.strip() == "disabled")
+
+    # 4. The power fails while an update is being set up
+    new = release(3)
+    vm.sh("touch /run/slow-update; rm -f /var/lib/apt/periodic/*; systemctl start apt-daily.service; "
+          "systemctl start --no-block apt-daily-upgrade.service", timeout=300)
+    vm.wait_until(lambda: "half-configured" in installed(), 300, "the update to be half done", interval=0.5)
+    r = vm.sh(f"primers-exam start {EXAM_URL}", timeout=300)
+    c("an exam can't start in the middle of an update", r.rc != 0 and "installing an update" in r.out + r.err,
+      r.out + r.err)
+    vm.power_cut()
+    vm.start()
+    vm.wait_agent(timeout=900)
+    vm.wait_until(lambda: vm.sh("systemctl is-active display-manager.service").out.strip() == "active",
+                  900, "the login screen after the power cut")
+    journal = vm.sh("journalctl -b -o cat -u primers-updates-recover.service").out
+    c("after a power cut the PC finishes the update by itself", whole(new), installed() + journal)
+    done = _pid1_event(vm, "primers-updates-recover.service", JOB_DONE)
+    login = _pid1_event(vm, "lightdm.service", JOB_STARTING)
+    c("before the login screen", 0 < done <= login, f"finished at {done} µs, login screen starting at {login} µs")
+
+    # 5. ...and at any moment while its files are being replaced
+    old, new = new, release(4)
+    vm.sh("apt-get update -q; systemd-run --no-block apt-get install -y primers-os", timeout=300)
+    vm.wait_until(lambda: vm.sh("test -e /var/lib/primers/updating").rc == 0, 120, "the update to start", interval=0.05)
+    state = installed()
+    vm.power_cut()
+    suite.note(f"power cut during the installation, at: {state}")
+    vm.start()
+    vm.wait_agent(timeout=900)
+    vm.wait_until(lambda: vm.sh("systemctl is-active display-manager.service").out.strip() == "active",
+                  900, "the login screen after the second power cut")
+    c("cut while the files were being replaced: the PC has one whole version", whole(old) or whole(new),
+      installed() + vm.sh("journalctl -b -o cat -u primers-updates-recover.service; dpkg --verify primers-os").out)
+    daily()
+    c("and the new one by the next day", whole(new), installed())
+    r = vm.sh(f"primers-exam start {EXAM_URL}", timeout=900)
+    kiosk = sign_in_lab(vm, suite, "up-01-exam-after-updates") if r.rc == 0 else ""
+    c("exams work on the updated PC", bool(kiosk), r.out + r.err)
+    shutil.rmtree(work, ignore_errors=True)
+
+
 SCENARIOS = {"exam-escape": exam_escape, "exam-power-cut": exam_power_cut, "installed": installed_system,
              "exam-network": exam_network, "exam-moodle": exam_moodle, "exam-tcexam": exam_tcexam,
              "fleet": fleet_scenario, "performance": performance, "brand": brand,
-             "primers-id": primers_id_scenario, "privacy": privacy_scenario}
-DISK_SCENARIOS = ("exam-power-cut", "installed", "performance", "privacy")
+             "primers-id": primers_id_scenario, "privacy": privacy_scenario,
+             "updates": updates_scenario}
+DISK_SCENARIOS = ("exam-power-cut", "installed", "performance", "privacy", "updates")
 
 
 def main() -> int:
