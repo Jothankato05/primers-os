@@ -35,7 +35,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence
 
-from core import logfiles
+from core import logfiles, updates
 
 FLEET_DIR = "/etc/primers/fleet"
 LOG_PATH = "/var/log/primers/fleet.jsonl"
@@ -48,7 +48,7 @@ MAX_PAIR_FAILURES = 5
 MAX_LINE = 64 * 1024                                 # a request, or a pairing message
 MAX_REPLY = 64 * 1024 * 1024                         # a reply (an exam log)
 MAX_LOG_BYTES = 32 * 1024 * 1024
-COMMANDS = ("ping", "status", "exam-start", "exam-stop", "exam-log")
+COMMANDS = ("ping", "status", "exam-start", "exam-stop", "exam-log", "updates-pause", "updates-resume")
 EXAM_LOG = "/var/log/primers/exam.jsonl"
 
 
@@ -542,7 +542,7 @@ class Agent:
             reply = getattr(self, "_" + cmd.replace("-", "_"))(args)
         except FleetError as e:
             reply = {"ok": False, "error": str(e)}
-        logged = {k: v for k, v in args.items() if k in ("url", "allow")}
+        logged = {k: v for k, v in args.items() if k in ("url", "allow", "days")}
         log_event(self.paths, "command", by=who, address=addr, cmd=cmd, args=logged, ok=bool(reply.get("ok")),
                   error=reply.get("error", ""))
         return reply
@@ -563,16 +563,25 @@ class Agent:
         argv = ["primers-exam", "start", url]
         for a in allow:
             argv += ["--allow", a]
-        return self._primers_exam(argv)
+        return self._command(argv)
 
     def _exam_stop(self, args: dict) -> dict:
-        return self._primers_exam(["primers-exam", "stop"])
+        return self._command(["primers-exam", "stop"])
 
-    def _primers_exam(self, argv: List[str]) -> dict:
+    def _updates_pause(self, args: dict) -> dict:
+        days = args.get("days")
+        if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= updates.MAX_PAUSE_DAYS:
+            raise FleetError(f"updates can be paused for 1 to {updates.MAX_PAUSE_DAYS} days")
+        return self._command(["primers-updates", "pause", str(days)])
+
+    def _updates_resume(self, args: dict) -> dict:
+        return self._command(["primers-updates", "resume"])
+
+    def _command(self, argv: List[str]) -> dict:
         try:
             r = self.run(argv, timeout=600)
         except (OSError, subprocess.TimeoutExpired) as e:
-            raise FleetError(f"primers-exam didn't run: {e}")
+            raise FleetError(f"{argv[0]} didn't run: {e}")
         return {"ok": r.returncode == 0, "rc": r.returncode, "output": (r.stdout + r.stderr)[-4000:],
                 **({} if r.returncode == 0 else {"error": (r.stderr or r.stdout).strip()[-500:]})}
 
@@ -595,6 +604,8 @@ def local_status() -> dict:
         sys.path.insert(0, here)
     from core import exam_log, exam_mode, lab_mode
     out = {"name": socket.gethostname()}
+    up = updates.Updates()
+    out["version"], out["updates_paused"] = up.version(), up.paused_until() is not None
     lab_user = lab_mode.DEFAULT_USER
     try:
         lab = lab_mode.LabMode().status()
@@ -646,7 +657,7 @@ def call(paths: FleetPaths, pc: PC, cmd: str, args: Optional[dict] = None, timeo
     except (OSError, FleetError) as e:
         reply = {"ok": False, "error": f"not reachable: {e}" if isinstance(e, OSError) else str(e)}
     log_event(paths, "sent", pc=pc.name, address=pc.address, cmd=cmd,
-              args={k: v for k, v in (args or {}).items() if k in ("url", "allow")},
+              args={k: v for k, v in (args or {}).items() if k in ("url", "allow", "days")},
               ok=bool(reply.get("ok")), error=reply.get("error", ""))
     return reply
 
@@ -695,16 +706,20 @@ def collect(paths: FleetPaths, pcs: Sequence[PC], dest: str) -> Dict[str, dict]:
 
 
 def format_status(rows: Dict[str, dict], pcs: Sequence[PC]) -> str:
-    head = ("PC", "ADDRESS", "STATE", "LAB", "EXAM", "CANDIDATE", "LAST EVENT")
+    head = ("PC", "ADDRESS", "STATE", "VERSION", "LAB", "EXAM", "CANDIDATE", "LAST EVENT")
     table = [head]
+    newest = updates.newest({str((r.get("status") or {}).get("version") or "") for r in rows.values()})
     for pc in pcs:
         r = rows.get(pc.name, {})
         st = r.get("status") or {}
         if not r.get("ok"):
-            table.append((pc.name, pc.address, "unreachable", "", "", "", r.get("error", "")[:60]))
+            table.append((pc.name, pc.address, "unreachable", "", "", "", "", r.get("error", "")[:60]))
             continue
         exam = ("on " + st.get("exam_url", "")) if st.get("exam") else ("off" if st.get("exam") is False else "?")
-        table.append((pc.name, pc.address, "ok", {True: "on", False: "off"}.get(st.get("lab"), "?"), exam[:50],
+        version = str(st.get("version") or "?")[:40]        # PCs from before updates existed don't say
+        notes = [n for n, on in (("behind", version not in ("?", newest)), ("paused", st.get("updates_paused"))) if on]
+        version += f" ({', '.join(notes)})" if notes else ""
+        table.append((pc.name, pc.address, "ok", version, {True: "on", False: "off"}.get(st.get("lab"), "?"), exam[:50],
                       "signed in" if st.get("candidate") else "-", str(st.get("last_event", ""))[:60]))
     widths = [max(len(str(row[i])) for row in table) for i in range(len(head))]
     return "\n".join("  ".join(str(c).ljust(w) for c, w in zip(row, widths)).rstrip() for row in table) + "\n"

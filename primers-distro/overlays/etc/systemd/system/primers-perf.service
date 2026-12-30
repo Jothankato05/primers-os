@@ -1,0 +1,11 @@
+[Unit]
+Description=PRIMERS OS CPU performance governor (on AC power)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/primers/perf-governor
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

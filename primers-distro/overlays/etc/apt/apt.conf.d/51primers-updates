@@ -1,0 +1,17 @@
+// PRIMERS OS: what installs by itself (docs/decisions/0009-updates.md)
+//
+// Ubuntu's own list (50unattended-upgrades) names its updates after the
+// system's name, which here is PRIMERS OS, so it matches nothing: Ubuntu's
+// updates are named in full below. Firefox comes from Mozilla's repository.
+Unattended-Upgrade::Origins-Pattern {
+  "origin=Ubuntu,archive=${distro_codename},label=Ubuntu";
+  "origin=Ubuntu,archive=${distro_codename}-security,label=Ubuntu";
+  "origin=PRIMERS,label=PRIMERS";
+  "site=packages.mozilla.org";
+};
+
+// Settings changed on this PC are kept, and nothing stops to ask
+Dpkg::Options { "--force-confdef"; "--force-confold"; };
+
+// During an exam apt changes nothing, whoever starts it
+DPkg::Pre-Invoke { "if [ -x /usr/lib/primers/updates-allowed ]; then /usr/lib/primers/updates-allowed --apt; fi"; };

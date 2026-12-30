@@ -1,0 +1,134 @@
+#!/bin/bash
+# PRIMERS OS: what the primers-os package does after its files are in place
+# (docs/decisions/0009-updates.md). Runs for the image, and after every
+# update on PCs in use, so every step can run again and nothing here may
+# touch Lab Mode, an exam, Fleet pairing or a setting staff changed.
+#   setup [--first]     --first: this PC never had the package before
+set -euo pipefail
+
+first=0
+[ "${1:-}" = "--first" ] && first=1
+state=/var/lib/primers/setup
+install -d -m 0755 /var/lib/primers "$state"
+booted() { [ -d /run/systemd/system ]; }     # false while the image is built
+warn() { echo "primers-os: $*" >&2; }
+
+# ── The system's name survives Ubuntu updates ───────────────
+# os-release and the login banners belong to Ubuntu's base-files package;
+# divert them so a base-files update can't rename the system back to
+# Ubuntu. lsb-release stays Ubuntu's: add-apt-repository and other tools
+# rely on it to find the Ubuntu release.
+divert() {   # divert FILE [NEW-PLACE]
+  dpkg-divert --list "$1" | grep -q . \
+    || dpkg-divert --quiet --local --rename --divert "${2:-$1.ubuntu}" --add "$1"
+}
+# put FILE MODE: write stdin to FILE, unless FILE was changed on this PC since
+# we last wrote it (a campus's own login banner stays)
+put() {
+  local file=$1 mode=$2 mark new
+  mark="$state/$(basename "$file").sha256"
+  new=$(mktemp "$file.XXXXXX")
+  cat > "$new"
+  if [ -e "$file" ] && [ -e "$mark" ] && ! sha256sum --status -c "$mark"; then
+    rm -f "$new"
+    return 0
+  fi
+  chmod "$mode" "$new"
+  mv -f "$new" "$file"
+  sha256sum "$file" > "$mark"
+}
+divert /usr/lib/os-release
+install -m 0644 /usr/share/primers/os-release /usr/lib/os-release.new
+mv -f /usr/lib/os-release.new /usr/lib/os-release
+[ "$(readlink /etc/os-release)" = ../usr/lib/os-release ] || ln -sf ../usr/lib/os-release /etc/os-release
+name=$(sed -n 's/^PRETTY_NAME="\(.*\)"$/\1/p' /usr/share/primers/os-release)
+divert /etc/issue
+divert /etc/issue.net
+divert /etc/legal
+printf '%s \\n \\l\n\n' "$name" | put /etc/issue 0644
+printf '%s\n' "$name" | put /etc/issue.net 0644
+put /etc/legal 0644 <<'LEGAL'
+
+PRIMERS OS is built on Ubuntu. Its programs are free software; the exact
+distribution terms for each program are described in the individual files
+in /usr/share/doc/*/copyright.
+
+PRIMERS OS comes with ABSOLUTELY NO WARRANTY, to the extent permitted by
+applicable law.
+
+LEGAL
+# Console/SSH login message: PRIMERS, not Ubuntu, and no Ubuntu Pro adverts.
+# The Ubuntu scripts are diverted out of /etc/update-motd.d so run-parts
+# can't find them, and package updates can't bring them back.
+install -d /usr/lib/primers/diverted /etc/update-motd.d
+for f in 00-header 10-help-text 91-contract-ua-esm-status; do
+  divert "/etc/update-motd.d/$f" "/usr/lib/primers/diverted/motd-$f"
+done
+put /etc/update-motd.d/00-header 0755 <<MOTD
+#!/bin/sh
+printf "Welcome to $name (%s %s %s)\n" "\$(uname -o)" "\$(uname -r)" "\$(uname -m)"
+MOTD
+
+# ── The code, compiled with this PC's Python ────────────────
+# Old compiled files go first: Python would keep using one whose source has
+# the same size and time as before
+for dir in /usr/share/primers/brain /usr/share/primers/lite-bee; do
+  find "$dir" -name __pycache__ -type d -prune -exec rm -rf {} +
+  python3 -m compileall -q "$dir" || warn "couldn't compile $dir (it still runs, slower to start)"
+done
+
+# ── Campus modes (ADR 0002, 0004, 0006) ─────────────────────
+# LightDM lets members of nopasswdlogin sign in without a password
+getent group nopasswdlogin >/dev/null || groupadd --system nopasswdlogin
+# The lab account's shell during an exam refuses to run anything; it is a
+# registered shell so the account stays on the login screen's user list
+grep -qx /usr/lib/primers/exam-shell /etc/shells || echo /usr/lib/primers/exam-shell >> /etc/shells
+# The exam log, readable by root and the adm group like the journal
+install -d -m 2750 -o root -g adm /var/log/primers
+# Written by Exam Mode while an exam runs
+install -d /etc/X11/xorg.conf.d /etc/default/grub.d
+
+# ── Services ────────────────────────────────────────────────
+# Each is switched on once, by the first version that has it: one an
+# administrator switched off stays off. primers-lab-reset isn't here: "sudo
+# primers-lab enable" switches it on. What each waits for is in its unit.
+booted && systemctl daemon-reload
+touch "$state/units"
+for unit in primers-exam-log.service primers-exam-refresh.timer primers-exam-firewall.service \
+            primers-exam-prewarm.service primers-fleet-agent.service primers-installer-fixes.service \
+            primers-privacy-retention.timer primers-perf.service primers-updates-recover.service; do
+  grep -qx "$unit" "$state/units" && continue
+  systemctl enable --quiet "$unit"
+  case "$unit" in *.timer) booted && systemctl start --no-block "$unit" ;; esac
+  echo "$unit" >> "$state/units"
+done
+# The one PRIMERS program that keeps running: it takes the new code at once
+if booted; then systemctl try-restart --no-block primers-fleet-agent.service || true; fi
+
+# ── Artwork: drawn again only when the logo pack or the script changes ──
+art=$(cat /usr/lib/primers/artwork /usr/share/primers/branding/png/* | sha256sum)
+if [ "$(cat "$state/artwork" 2>/dev/null)" != "$art" ]; then
+  if /usr/lib/primers/artwork; then echo "$art" > "$state/artwork"; else warn "couldn't draw the artwork"; fi
+fi
+themes=/usr/share/plymouth/themes
+for theme in "primers/primers 200" "primers-still/primers-still 150"; do
+  update-alternatives --quiet --install "$themes/default.plymouth" default.plymouth \
+    "$themes/${theme% *}.plymouth" "${theme#* }"
+done
+if [ $first = 1 ]; then     # later, "primers-reduce-motion" may have chosen the still one
+  update-alternatives --quiet --set default.plymouth "$themes/primers/primers.plymouth"
+fi
+update-alternatives --quiet --install /usr/bin/x-www-browser x-www-browser /usr/bin/lite-bee 200
+update-alternatives --quiet --install /usr/bin/gnome-www-browser gnome-www-browser /usr/bin/lite-bee 200
+gtk-update-icon-cache -q -f /usr/share/icons/hicolor 2>/dev/null || true
+update-desktop-database -q /usr/share/applications 2>/dev/null || true
+
+# The initramfs carries the boot splash and is trimmed by our hook
+boot=$(echo "$art"; cat /etc/initramfs-tools/hooks/primers-trim)
+boot=$(sha256sum <<< "$boot")
+if [ "$(cat "$state/initramfs" 2>/dev/null)" != "$boot" ]; then
+  if ! booted || update-initramfs -u; then echo "$boot" > "$state/initramfs"; else warn "couldn't rebuild the initramfs"; fi
+fi
+
+# ── Where updates come from ─────────────────────────────────
+primers-updates write-source || warn "couldn't write the update source"

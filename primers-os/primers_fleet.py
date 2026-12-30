@@ -7,6 +7,8 @@ On the invigilator's PC:
   sudo primers-fleet status [--watch S] [--json]  each PC: reachable, Lab Mode, exam, candidate
   sudo primers-fleet exam-start URL [--allow HOST[:PORT]]... [--pc NAME]...
   sudo primers-fleet exam-stop [--pc NAME]...
+  sudo primers-fleet updates-pause [DAYS] [--pc NAME]...   no background updates (7 days; 30 at most)
+  sudo primers-fleet updates-resume [--pc NAME]...
   sudo primers-fleet collect DIR [--pc NAME]...   every PC's exam log, with SHA256SUMS
   sudo primers-fleet forget NAME                  unpair a PC
 On each lab PC:
@@ -32,7 +34,7 @@ from typing import List
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from core import fleet  # noqa: E402
+from core import fleet, updates  # noqa: E402
 
 AGENT_UNIT = "primers-fleet-agent.service"
 
@@ -57,6 +59,12 @@ def _parser() -> argparse.ArgumentParser:
     es.add_argument("--pc", action="append", default=[], metavar="NAME", help="only these PCs (repeatable)")
     ex = sub.add_parser("exam-stop", help="end the exam on the paired PCs")
     ex.add_argument("--pc", action="append", default=[], metavar="NAME")
+    up = sub.add_parser("updates-pause", help="no background updates on the paired PCs, e.g. before an exam day")
+    up.add_argument("days", nargs="?", type=int, default=updates.DEFAULT_PAUSE_DAYS,
+                    help=f"1 to {updates.MAX_PAUSE_DAYS} (default: {updates.DEFAULT_PAUSE_DAYS})")
+    up.add_argument("--pc", action="append", default=[], metavar="NAME")
+    ur = sub.add_parser("updates-resume", help="end the pause on the paired PCs")
+    ur.add_argument("--pc", action="append", default=[], metavar="NAME")
     co = sub.add_parser("collect", help="copy every PC's exam log into DIR")
     co.add_argument("dest")
     co.add_argument("--pc", action="append", default=[], metavar="NAME")
@@ -206,6 +214,12 @@ def main(argv=None) -> int:
             return _report(results, f"exam on ({args.url})")
         if args.command == "exam-stop":
             return _report(fleet.on_each(paths, fleet.select(paths, args.pc), "exam-stop", timeout=30), "exam off")
+        if args.command == "updates-pause":
+            return _report(fleet.on_each(paths, fleet.select(paths, args.pc), "updates-pause", {"days": args.days},
+                                         timeout=30), f"updates paused for {args.days} day(s)")
+        if args.command == "updates-resume":
+            return _report(fleet.on_each(paths, fleet.select(paths, args.pc), "updates-resume", timeout=30),
+                           "updates on")
         if args.command == "collect":
             dest = os.path.abspath(args.dest)
             results = fleet.collect(paths, fleet.select(paths, args.pc), dest)

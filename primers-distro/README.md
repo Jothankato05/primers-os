@@ -34,7 +34,7 @@ interrupted build resumes where it stopped:
 |---|---|
 | `bootstrap` | `debootstrap` a minimal Ubuntu jammy |
 | `packages` | apt sources (+ Mozilla's repo for Firefox), HWE kernel, casper, every `config/packages-lists/*.list.chroot` |
-| `customize` | copy `overlays/`, the PRIMERS Brain, Primers Lite Bee and the installer config; run `config/hooks/chroot/*.hook.chroot` |
+| `customize` | copy the installer config; build and install the `primers-os` package (`overlays/`, the PRIMERS Brain, Primers Lite Bee); run `config/hooks/chroot/*.hook.chroot` |
 | `finalize` | rebuild the initramfs, clean caches, reset machine-id/SSH keys, security checks |
 | `image` | squashfs + GRUB menu + hybrid ISO |
 
@@ -85,15 +85,16 @@ config/
     exclude.list                packages that must never be installed
   hooks/chroot/                 run in order inside the chroot
     0010-setup-system           hostname, locale, firewall, NetworkManager
-    0020-install-brain          compile + smoke-test the PRIMERS Brain
-    0030-configure-wine         open .exe/.msi with primers-compat
-    0040-configure-gaming       sysctl, zram, Lutris defaults, file limits
-    0050-configure-desktop      artwork, Plymouth splash, GRUB theme fonts, LightDM, GTK
-    0060-performance-kernel     /etc/default/grub, CPU governor service
+    0020-install-brain          smoke-test the PRIMERS Brain
+    0040-configure-gaming       zram, Lutris defaults
+    0050-configure-desktop      login screen and GTK defaults, artwork check
+    0060-performance-kernel     /etc/default/grub, services a lab PC doesn't use
     0070-configure-installer    "Install PRIMERS OS" launcher
-    0080-configure-browser      Primers Lite Bee icons, default browser, checks
+    0080-configure-browser      Primers Lite Bee checks
     0090-campus-modes           Lab, Study and Exam Mode checks (all off in the image)
-overlays/                       copied verbatim into the OS root
+    0097-updates                checks that the image will update itself
+package/                        the primers-os package: version, dependencies, install scripts
+overlays/                       the package's files, as in the OS root
   usr/bin/primers               launches the brain
   usr/bin/primers-terminal      brain in a terminal window (falls back to a shell)
   usr/bin/primers-install       module installer
@@ -104,6 +105,8 @@ overlays/                       copied verbatim into the OS root
   usr/lib/primers/modules/      module registry (JSON)
   etc/skel/                     defaults for every new user (Openbox, tint2, PCManFM…)
 installer/calamares/            installer: settings.conf, modules/*.conf, branding/
+tools/build-deb.sh               builds the primers-os package
+tools/update-repo.sh             the signed update source (docs/updates.md)
 tools/check-packages.py         verifies every package name against the Ubuntu archive
 ```
 
@@ -136,6 +139,25 @@ sudo mkdir -p /etc/primers && sudo touch /etc/primers/updates-on-metered
 ```
 
 `datasaver` in the PRIMERS Brain shows the current state.
+
+### Updates (the primers-os package)
+
+Everything PRIMERS OS adds to Ubuntu is one package, `primers-os`, which the
+image installs and updates replace ([docs/updates.md](../docs/updates.md),
+[ADR 0009](../docs/decisions/0009-updates.md)):
+
+- `tools/build-deb.sh` builds it from `overlays/`, the Brain, Lite Bee, the
+  docs and the logo pack; `package/` holds its version and scripts;
+- `overlays/usr/lib/primers/setup` is every step that isn't a file. It runs
+  again on PCs in use, so it must be repeatable and leave staff's settings alone.
+  A new service goes into its list;
+- `config/hooks/chroot/` is only for the image: other packages' files, and
+  checks;
+- a file in `overlays/etc` that people may edit is kept by updates; one that
+  belongs to an Ubuntu package goes into `package/image-only`.
+
+Test it with `tests/test-package.sh` (in a container), `tests/test-update-repo.sh`
+and the VM scenario `updates`.
 
 ### Lab Mode (shared computers)
 

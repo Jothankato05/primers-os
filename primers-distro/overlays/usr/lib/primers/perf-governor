@@ -1,0 +1,16 @@
+#!/bin/sh
+# PRIMERS OS: performance CPU governor while on mains power; the kernel's
+# default (powersave/schedutil) is kept on battery so laptops don't drain.
+on_ac=1
+for ps in /sys/class/power_supply/*; do
+  [ -r "$ps/type" ] || continue
+  if [ "$(cat "$ps/type")" = "Mains" ]; then
+    on_ac="$(cat "$ps/online" 2>/dev/null || echo 1)"
+    break
+  fi
+done
+[ "$on_ac" = "1" ] || exit 0
+for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+  [ -w "$f" ] && echo performance > "$f" 2>/dev/null || true
+done
+exit 0

@@ -105,7 +105,7 @@ def exam(lab):  # noqa: F811
                          boot_id=str(r / "boot_id"), grub_script=str(r / "grub.d/09_primers_exam"),
                          grub_default=str(r / "default/grub.d/90-primers-exam.cfg"),
                          grub_cfg=str(r / "boot/grub/grub.cfg"), cmdline=str(r / "cmdline"),
-                         greeter_state=str(r / "lightdm-greeter/state"))
+                         greeter_state=str(r / "lightdm-greeter/state"), apt_lock=str(r / "apt-lock"))
     (r / "boot_id").write_text("b0a7-1d\n")
     (r / "cmdline").write_text("BOOT_IMAGE=/boot/vmlinuz root=UUID=1234 ro quiet splash\n")
     (r / "grub.d").mkdir()

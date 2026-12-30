@@ -1,0 +1,37 @@
+#!/bin/sh
+# PRIMERS OS: finish an update that a power cut interrupted (docs/decisions/0009).
+# primers-updates-recover.service runs this at boot, before the login screen,
+# only when /var/lib/primers/updating exists: the package writes that file
+# before its first change and removes it after its last.
+export DEBIAN_FRONTEND=noninteractive
+keep="--force-confdef --force-confold"
+
+installed() {
+  [ "$(dpkg-query -W -f='${Status}' primers-os 2>/dev/null)" = "install ok installed" ]
+}
+
+# Unpacked but not set up: finish
+# shellcheck disable=SC2086
+dpkg $keep --configure -a
+
+# Cut while the files were being replaced: put the downloaded package in again
+if ! installed; then
+  newest=
+  for deb in /var/cache/apt/archives/primers-os_*.deb; do
+    [ -f "$deb" ] || continue
+    v=$(dpkg-deb -f "$deb" Version) || continue
+    if [ -z "$newest" ] || dpkg --compare-versions "$v" gt "$(dpkg-deb -f "$newest" Version)"; then
+      newest=$deb
+    fi
+  done
+  # shellcheck disable=SC2086
+  [ -n "$newest" ] && dpkg $keep --install "$newest"
+fi
+
+if installed; then
+  rm -f /var/lib/primers/updating
+  echo "PRIMERS OS: the interrupted update is complete ($(dpkg-query -W -f='${Version}' primers-os))"
+else
+  echo "PRIMERS OS: the interrupted update couldn't be completed; the next update repairs it" >&2
+  exit 1
+fi

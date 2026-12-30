@@ -44,10 +44,10 @@ import subprocess
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 from urllib.parse import urlsplit
 
-from core import exam_log, lab_mode
+from core import exam_log, lab_mode, updates
 
 CONF = "/etc/primers/exam.conf"
 PKLA = "/etc/polkit-1/localauthority/90-mandatory.d/60-primers-exam.pkla"
@@ -87,6 +87,8 @@ class ExamPaths:
     cmdline: str = "/proc/cmdline"
     # The login screen remembers the last account chosen: during an exam it offers the lab account
     greeter_state: str = "/var/lib/lightdm/.cache/lightdm-gtk-greeter/state"
+    # Held while an exam starts: no update may be half installed under it (ADR 0009)
+    apt_lock: str = updates.DPKG_LOCK
 
 
 LOG_TAG = exam_log.LOG_TAG
@@ -841,10 +843,16 @@ class ExamMode:
         started = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
         conf = ExamConfig(url.strip(), hosts, ports, started)
         self._check_log()
+        with self._no_update_running():
+            try:
+                # exam.conf first: from here on, a power cut brings the PC back
+                # with the exam on, and the boot service puts every lock in
+                # place. From here on updates wait too (updates-allowed)
+                lab_mode._atomic_write(self.paths.conf, config_text(conf))
+            except OSError:
+                self._unlock(acct.name)
+                raise
         try:
-            # exam.conf first: from here on, a power cut brings the PC back
-            # with the exam on, and the boot service puts every lock in place
-            lab_mode._atomic_write(self.paths.conf, config_text(conf))
             self._lock(acct, conf, addrs)
             self._pin_hosts(pins)
         except (ExamError, OSError):
@@ -862,6 +870,15 @@ class ExamMode:
             warnings.append("not found, so not reachable during the exam: " + ", ".join(unresolved))
         self.log(f"exam started: {conf.url} (servers: {', '.join(hosts)}; account {acct.name})")
         return conf, warnings
+
+    @contextlib.contextmanager
+    def _no_update_running(self) -> Iterator[None]:
+        """A background update stops at its next safe point first (ADR 0009)."""
+        try:
+            with updates.hold_packages(run=self.run, lock=self.paths.apt_lock):
+                yield
+        except updates.Busy:
+            raise ExamError("this PC is installing an update. Try again in a few minutes")
 
     def stop(self) -> List[str]:
         try:

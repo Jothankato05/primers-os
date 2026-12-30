@@ -15,11 +15,12 @@ on:
         required: false
         default: ""
       scenario:
-        description: "VM tests to run: all (needed for anything to be published), or performance only (measurements: such a run keeps no ISO and can't publish)."
+        description: "VM tests to run: all (needed for anything to be published), or or one of performance (measurements) and updates only (such a run keeps no ISO and can't publish)."
         type: choice
         options:
           - all
           - performance
+          - updates
         default: all
 
 env:
@@ -71,6 +72,16 @@ jobs:
             # already names that commit, and naming it again is refused (403)
             # when the commit changes workflow files (docs/releases/README.md).
             if [ "$state" = new ]; then echo "target=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; fi
+          fi
+          if [ -n "$tag" ]; then
+            # PCs installed from a release must be able to update themselves:
+            # it carries the update key, and the version its tag says
+            # (v1.0.0-rc4: 1.0.0~rc4, which sorts before 1.0.0)
+            [ -s primers-distro/config/primers-updates.asc ] \
+              || { echo "::error::no update key in primers-distro/config/primers-updates.asc: PCs installed from this release could never be updated (docs/updates.md)"; exit 1; }
+            want=$(printf '%s' "${tag#v}" | sed 's/-/~/')
+            [ "$(cat primers-distro/package/VERSION)" = "$want" ] \
+              || { echo "::error::primers-distro/package/VERSION is $(cat primers-distro/package/VERSION), the tag $tag needs $want"; exit 1; }
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Release tag: ${tag:-none (build only)}"
@@ -136,6 +147,10 @@ jobs:
             python3 primers-distro/tests/vm/run_vm_tests.py performance --installer script --iso "$iso" --out vm-results/performance || rc=1
             exit $rc
           fi
+          if [ "$SCENARIO" = "updates" ]; then
+            python3 primers-distro/tests/vm/run_vm_tests.py updates --iso "$iso" --out vm-results/updates || rc=1
+            exit $rc
+          fi
           python3 primers-distro/tests/vm/run_vm_tests.py exam-escape --iso "$iso" --out vm-results/exam-escape || rc=1
           # Installs on a VM disk, cuts its power mid-exam, checks it comes back locked (ADR 0004)
           python3 primers-distro/tests/vm/run_vm_tests.py exam-power-cut --iso "$iso" --out vm-results/exam-power-cut || rc=1
@@ -161,6 +176,9 @@ jobs:
           # Privacy (NDPA 2023): the notice at the first sign-in of an installed PC and in the menu,
           # the logs kept 90 days (the daily run, an exam in progress, a new time, the journal), export
           python3 primers-distro/tests/vm/run_vm_tests.py privacy --iso "$iso" --out vm-results/privacy || rc=1
+          # Updates of an installed PC (ADR 0009): a signed source on this runner; wrong key, exam,
+          # pause, settings kept, and the power cut twice in the middle of an update
+          python3 primers-distro/tests/vm/run_vm_tests.py updates --iso "$iso" --out vm-results/updates || rc=1
           # Installed systems: legacy BIOS, and UEFI with Secure Boot enforced; Lab Mode
           # across restarts and the whole escape suite on each
           python3 primers-distro/tests/vm/run_vm_tests.py installed --firmware bios --iso "$iso" --out vm-results/installed-bios || rc=1

@@ -1,0 +1,17 @@
+#!/bin/sh
+# primers-os: after its files are in place
+set -e
+case "$1" in
+  configure)
+    if [ -z "$2" ]; then
+      /usr/lib/primers/setup --first
+    else
+      /usr/lib/primers/setup
+    fi
+    sync -f /usr/lib/primers/setup
+    rm -f /var/lib/primers/updating
+    ;;
+  abort-upgrade|abort-remove|abort-deconfigure)
+    rm -f /var/lib/primers/updating
+    ;;
+esac
