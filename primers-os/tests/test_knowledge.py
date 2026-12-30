@@ -94,10 +94,10 @@ def test_one_knowledge_base_in_docs_and_the_build_installs_it():
     assert KnowledgeBase().path == os.path.join(repo, "docs", "knowledge", "PRIMERS_KNOWLEDGE.md")
     assert engine.SEARCH_PATHS[-1] == engine.INSTALLED == "/usr/share/primers/knowledge/PRIMERS_KNOWLEDGE.md"
     assert not os.path.exists(os.path.join(repo, "primers-os", "knowledge", "PRIMERS_KNOWLEDGE.md"))  # no second copy
-    with open(os.path.join(repo, "primers-distro", "build.sh"), encoding="utf-8") as f:
+    with open(os.path.join(repo, "primers-distro", "tools", "build-deb.sh"), encoding="utf-8") as f:
         build = f.read()
-    assert '"$REPO_ROOT/docs/knowledge/PRIMERS_KNOWLEDGE.md"' in build
-    assert '"$CHROOT/usr/share/primers/knowledge/PRIMERS_KNOWLEDGE.md"' in build
+    assert '"$repo/docs/knowledge/PRIMERS_KNOWLEDGE.md"' in build
+    assert '"$root/usr/share/primers/knowledge/PRIMERS_KNOWLEDGE.md"' in build
 
 
 def test_shipped_knowledge_base_loads():
