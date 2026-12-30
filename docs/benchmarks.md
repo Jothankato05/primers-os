@@ -107,9 +107,10 @@ whether or not its branch still exists.
 | 54 | `master`, b151d94 | The v1.0.0-rc2 image (full release run, 281 of 281 checks). Five boots per profile | median 68.4 s / 28.5 s, worst 69.3 s / 29.4 s | median 5.2 s / 3.4 s, worst 5.4 s / 3.6 s |
 | 55 | working branch, 3fc2161 | Smaller initramfs again, 82 → 58 MB: the code of v1.0.0-rc3 (full release run, 281 of 281 checks). Five boots per profile | median 59.3 s / 28.4 s, worst 60.2 s / 29.1 s | median 5.5 s / 3.5 s, worst 5.5 s / 4.8 s |
 | 56 | `master`, 8d75c04 | The v1.0.0-rc3 image (full release run, 281 of 281 checks). Five boots per profile | median 59.8 s / 29.4 s, worst 59.8 s / 30.3 s | median 8.9 s / 4.3 s, worst 8.9 s / 4.4 s |
+| 60 | working branch, e9f6bcd | PRIMERS OS as a package, with automatic updates: the system code of v1.0.0-rc4 (full test run, 301 of 301 checks). Five boots per profile | median 57.4 s / 28.7 s, worst 57.7 s / 29.3 s | median 5.4 s / 3.9 s, worst 5.5 s / 3.9 s |
 
 The SSD boots fall into two groups, 8.8–8.9 s (runs 34 to 50, and 56) and
-5.2–5.5 s (runs 54 and 55), whatever the code: runs 55 and 56 measured the
+5.2–5.5 s (runs 54, 55 and 60), whatever the code: runs 55 and 56 measured the
 same system code, and run 54 boots the same way as runs 47 and 50. The
 runner each run got is the likely reason, not confirmed. Hard disk boots
 don't show it, because the emulated disk sets their pace.

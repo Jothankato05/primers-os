@@ -73,6 +73,12 @@ The next release carries the key. A release without it is refused.
 4. Run the workflow again, channel **stable**. Every PC gets the same file
    within about a day.
 
+**Right after releasing a new image**, do steps 2 and 4 for the version in that
+image, without raising `VERSION` and before merging anything else. Until the
+first one is published the source is empty: PCs still install Ubuntu's security
+updates every day, but `sudo apt update` and `sudo primers-updates now` report
+an error.
+
 To undo an update, publish the earlier code under a higher version: PCs never
 go down a version.
 
