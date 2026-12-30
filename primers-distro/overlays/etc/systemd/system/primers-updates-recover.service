@@ -1,0 +1,18 @@
+# PRIMERS OS: finish an update that a power cut interrupted, before anyone can
+# sign in (ADR 0009). The package writes the file below before its first
+# change and removes it after its last, so on every other boot this unit does
+# nothing. An exam can't be running: none starts during an update, and no
+# update starts during an exam.
+[Unit]
+Description=PRIMERS OS: finish an interrupted update
+Documentation=file:/usr/share/doc/primers/decisions/0009-updates.md
+ConditionPathExists=/var/lib/primers/updating
+Before=primers-lab-reset.service systemd-user-sessions.service display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/primers/updates-recover
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target

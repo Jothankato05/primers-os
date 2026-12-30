@@ -1,0 +1,4 @@
+#!/bin/sh
+# PRIMERS OS updates: status, pause before an exam day, channel (docs/updates.md)
+#   primers-updates status | sudo primers-updates pause [DAYS] | resume | channel pilot|stable | now
+exec python3 -I /usr/share/primers/brain/primers_updates.py "$@"

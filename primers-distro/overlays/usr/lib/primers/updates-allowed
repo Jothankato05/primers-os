@@ -1,0 +1,31 @@
+#!/bin/sh
+# PRIMERS OS: may software be installed on this PC now? (docs/decisions/0009)
+#
+#   updates-allowed         the daily timers (ExecCondition=): not during an
+#                           exam, not while staff paused updates
+#   updates-allowed --apt   apt, before every change it makes: not during an
+#                           exam; an administrator may install while paused
+#
+# Exit 0: yes. Exit 1: no. The variables are for the tests.
+exam=${PRIMERS_EXAM_CONF:-/etc/primers/exam.conf}
+paused=${PRIMERS_PAUSED:-/var/lib/primers/updates-paused}
+
+if [ -e "$exam" ]; then
+  if [ "$1" = "--apt" ]; then
+    echo "PRIMERS OS: an exam is running, so nothing is installed or removed. End it first: sudo primers-exam stop" >&2
+  else
+    echo "PRIMERS OS updates: an exam is running, so updates wait"
+  fi
+  exit 1
+fi
+[ "$1" = "--apt" ] && exit 0
+
+until=$(head -n1 "$paused" 2>/dev/null)
+case "$until" in
+  ''|*[!0-9]*) exit 0 ;;
+esac
+if [ "$until" -gt "$(date +%s)" ]; then
+  echo "PRIMERS OS updates: paused until $(date -d "@$until" '+%A %d %B %Y, %H:%M') (sudo primers-updates resume)"
+  exit 1
+fi
+exit 0

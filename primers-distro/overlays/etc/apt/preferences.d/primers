@@ -1,0 +1,8 @@
+# The PRIMERS OS update source may supply PRIMERS OS itself and nothing else
+Package: *
+Pin: release o=PRIMERS
+Pin-Priority: -1
+
+Package: primers-os
+Pin: release o=PRIMERS
+Pin-Priority: 990

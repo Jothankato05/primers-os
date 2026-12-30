@@ -286,7 +286,7 @@ def test_status_table():
                                                                   "last_event": "visited https://cbt/q1"}},
                                 "lab-02": {"ok": False, "error": "not reachable: timed out"}}, pcs)
     lines = text.splitlines()
-    assert lines[0].split() == ["PC", "ADDRESS", "STATE", "LAB", "EXAM", "CANDIDATE", "LAST", "EVENT"]
+    assert lines[0].split() == ["PC", "ADDRESS", "STATE", "VERSION", "LAB", "EXAM", "CANDIDATE", "LAST", "EVENT"]
     assert "on https://cbt/" in lines[1] and "signed in" in lines[1]
     assert "unreachable" in lines[2] and "timed out" in lines[2]
 
