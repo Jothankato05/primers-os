@@ -94,6 +94,21 @@ cp -r "$repo" "$work/swapped"
 cp "$(deb 1.0~rc6)" "$work/swapped/pool/primers-os_1.0-rc4_all.deb"
 refused "a swapped package is refused" "Hash Sum mismatch\|unexpected size" download swapped stable "$(deb 1.0~rc6)"
 
+echo "== Changing the key (docs/updates.md)"
+cat "$work/keys/primers-updates.asc" "$work/other/primers-updates.asc" > "$work/both.asc"
+old_key=$UPDATES_PUBLIC_KEY
+export UPDATES_PUBLIC_KEY="$work/both.asc"
+"$here/tools/build-deb.sh" --version 1.0~rc7 "$work/debs" > /dev/null
+cp -r "$repo" "$work/rotate"
+check "an update with both keys, signed with the old one" tool add "$work/rotate" "$(deb 1.0~rc7)"
+UPDATES_PUBLIC_KEY=$old_key
+check "reaches a PC that knows only the old key" is "$(candidate rotate pilot)" "1.0~rc7"
+UPDATES_PUBLIC_KEY="$work/both.asc"
+"$here/tools/build-deb.sh" --version 1.0~rc8 "$work/debs" > /dev/null
+check "the next one, signed with the new key" env UPDATES_KEY="$(secret other)" "$here/tools/update-repo.sh" add "$work/rotate" "$(deb 1.0~rc8)"
+check "reaches a PC that has both" is "$(candidate rotate pilot)" "1.0~rc8"
+UPDATES_PUBLIC_KEY=$old_key
+
 echo "== The source supplies PRIMERS OS and nothing else"
 cp -r "$repo" "$work/greedy"
 (printf 'Package: bash\nVersion: 99:1\nArchitecture: amd64\nMaintainer: x\nFilename: x.deb\nSize: 1\nSHA256: %064d\n\n' 0) > "$work/greedy-extra"

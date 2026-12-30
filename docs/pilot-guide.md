@@ -260,7 +260,14 @@ the knowledge base (`docs/knowledge/PRIMERS_KNOWLEDGE.md`), which Ask Primers
 answers from on every PC (try `ask how fast does it boot on a hard disk?` in
 the PRIMERS Brain).
 
-## 7. If something goes wrong
+## 7. Updates
+
+PCs installed from v1.0.0-rc4 or later update themselves, never during an exam;
+pause the lab before an exam week with `sudo primers-fleet updates-pause`. See
+[Updates](updates.md). PCs with rc1 to rc3 need
+[a manual step](releases/v1.0.0-rc3.md#known-problem-found-later-security-updates).
+
+## 8. If something goes wrong
 
 | Problem | What to do |
 |---|---|

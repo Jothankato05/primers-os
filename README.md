@@ -67,7 +67,7 @@ press Enter at the prompt.
 | **Study Mode** | `study 25` starts a focus timer: Lite Bee pauses social media, video, games and betting sites, the panel counts down, a notice says when to take a break |
 | **Benchmark** | `benchmark` in the Brain measures boot time, idle RAM and disk against the PRIMERS targets and saves a shareable report (hardware facts only) |
 | **Lab Mode** | For shared lab PCs: `sudo primers-lab enable` adds a passwordless `lab` account that is wiped at every sign-out and boot, so each student starts clean |
-| **Security** | Firewall on, CPU mitigations on, automatic security updates, AppArmor, no shared passwords - the live user exists only in the live session |
+| **Security** | Firewall on, CPU mitigations on, automatic updates of PRIMERS OS, Ubuntu's security fixes and Firefox, never during an exam (from rc4; [rc1 to rc3 need a manual step](docs/releases/v1.0.0-rc3.md#known-problem-found-later-security-updates)), AppArmor, no shared passwords - the live user exists only in the live session |
 | **Kernel** | Ubuntu HWE kernel (6.8) for recent GPUs and Wi-Fi, zram swap, performance governor on AC power |
 
 ## Repository layout
@@ -90,6 +90,7 @@ docs/decisions/        architecture decision records
 docs/knowledge/        PRIMERS_KNOWLEDGE.md — the knowledge base Ask Primers answers from (one source; installed in /usr/share/primers/knowledge)
 docs/pilot-guide.md    running a one-lab pilot: install, Lab Mode, benchmarks
 docs/pilot/            the pilot kit: invigilator card, install checklist, results sheet, feedback forms, rollback plan
+docs/updates.md        automatic updates of installed PCs, and publishing them
 docs/benchmarks.md     measured boot time and memory on a 2 GB PC, and the misses
 docs/primers-id.md     signing in with Primers ID (OpenID Connect), online and offline
 docs/privacy.md        the privacy notice (NDPA 2023), log retention and export

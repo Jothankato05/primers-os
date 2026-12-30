@@ -29,6 +29,8 @@ status() { dpkg-query -W -f='${Status} ${Version}' primers-os; }
     python3-cryptography unattended-upgrades systemd plymouth plymouth-theme-spinner grub-common \
     fonts-noto-core desktop-file-utils initramfs-tools lsb-release; } > "$work/apt.log" 2>&1 \
   || { tail -5 "$work/apt.log"; exit 1; }
+# Ubuntu's containers leave documentation out; PCs don't
+rm -f /etc/dpkg/dpkg.cfg.d/excludes
 mkdir -p "$work/stub/DEBIAN" /etc/lightdm
 printf 'Package: desktop-stand-ins\nVersion: 1\nArchitecture: all\nMaintainer: test <test@example.invalid>\nDescription: test\nProvides: %s\n' \
   "python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.0, gir1.2-nm-1.0, lightdm, lightdm-gtk-greeter, openbox, tint2, network-manager, nftables, policykit-1, zenity, xsel, x11-xkb-utils, xterm, grub2-common" \
