@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en-NG">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRIMERS OS: the Linux desktop for campus labs and exam halls</title>
+<meta name="description" content="PRIMERS OS turns an ordinary PC with 2 GB of memory into a clean shared lab machine, a locked exam station, or an everyday desktop that answers questions. Free to download.">
+<meta name="theme-color" content="#12161C">
+<link rel="canonical" href="https://os.primersgroup.ng/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PRIMERS OS">
+<meta property="og:description" content="The Linux desktop for campus labs and exam halls. Free to download.">
+<meta property="og:url" content="https://os.primersgroup.ng/">
+<meta property="og:image" content="https://os.primersgroup.ng/img/share.png">
+<meta property="og:image:alt" content="The PRIMERS OS logo">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="logo" href="/"><img src="/img/lockup-dark.svg" width="205" height="40" alt="PRIMERS OS home"></a>
+    <nav aria-label="Main">
+      <a href="#exam">Exam Mode</a>
+      <a href="#lab">Lab and Study</a>
+      <a href="#lite-bee">Lite Bee</a>
+      <a href="#run">Ways to run it</a>
+      <a href="https://github.com/Jothankato05/primers-os/blob/master/docs/pilot-guide.md">Docs</a>
+    </nav>
+    <a class="btn btn-light btn-small" href="#download">Download</a>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="wrap hero-row">
+    <svg class="mark" viewBox="8 4 48 56" role="img" aria-label="The PRIMERS OS mark: a letter P with a green cursor at its foot">
+      <path fill-rule="evenodd" fill="#F5F2EA" d="M12 8H36A16 16 0 0 1 52 24A16 16 0 0 1 36 40H24V56H12ZM24 19V29H35A5 5 0 0 0 35 19Z"/>
+      <rect class="cursor" x="31" y="46" width="16" height="10" rx="1.5" fill="#1E9E62"/>
+    </svg>
+    <div class="hero-text">
+      <h1>The Linux desktop for campus labs and exam halls</h1>
+      <p class="lead">PRIMERS OS turns an ordinary PC with 2 GB of memory into a clean shared lab machine, a locked exam station, or an everyday desktop that answers your questions.</p>
+      <p class="actions">
+        <a class="btn btn-light" href="#download">Download for free</a>
+        <a class="btn btn-line" href="https://github.com/Jothankato05/primers-os/blob/master/docs/pilot-guide.md">Read the lab guide</a>
+      </p>
+      <p class="note">Release candidate 3, 23 December 2026. Ready for pilots and practice exams, not yet for a real exam.</p>
+    </div>
+  </div>
+</section>
+
+<section class="ask" aria-labelledby="ask-title">
+  <div class="wrap ask-row">
+    <div class="ask-text">
+      <h2 id="ask-title">Ask the PC in plain English</h2>
+      <p>The PRIMERS Brain opens when you sign in. It watches the PC, tracks your grades and answers from its own knowledge base, with or without internet.</p>
+      <div class="questions" role="group" aria-label="Questions to try">
+        <button type="button" data-reply="r-safe" aria-pressed="true">am I safe?</button>
+        <button type="button" data-reply="r-study" aria-pressed="false">study 25</button>
+        <button type="button" data-reply="r-gpa" aria-pressed="false">gpa</button>
+        <button type="button" data-reply="r-exam" aria-pressed="false">what is Exam Mode?</button>
+        <button type="button" data-reply="r-math" aria-pressed="false">what is 2^10</button>
+      </div>
+    </div>
+    <figure class="window">
+      <div class="titlebar"><img src="/favicon-light.svg" width="18" height="18" alt=""><span>PRIMERS OS</span></div>
+      <div class="screen">
+        <p class="prompt"><span class="time">16:50</span> <b>PRIMERS</b> › <span id="typed">am I safe?</span><i class="cursor block" aria-hidden="true"></i></p>
+<div role="status">
+<pre id="r-safe">THREAT EVENTS  (min level: LOW)
+
+<span class="ok">✓</span> No threat events at this level.</pre>
+<pre id="r-study" hidden><span class="ok">✓</span> Study Mode on for 25 min (until 17:15).
+  Primers Lite Bee pauses social media, video, games and betting sites;
+  the panel shows the time left. End early with: study stop</pre>
+<pre id="r-gpa" hidden>ACADEMIC REPORT
+
+CGPA: 3.43 | Total Credits: 7.0
+
+Semester: 2025-Fall  (GPA: 3.43)
+  - Calculus I               | 3 hrs | A
+  - Intro to Programming     | 4 hrs | B</pre>
+<pre id="r-exam" hidden>Ask Primers  what is Exam Mode?
+
+Exam Mode: Institution-controlled lockdown for computer-based tests
+
+Source: Glossary</pre>
+<pre id="r-math" hidden>2^10  = 1,024</pre>
+</div>
+      </div>
+      <figcaption>Real replies from the PRIMERS Brain. The time and the two courses are examples.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="exam" id="exam" aria-labelledby="exam-title">
+  <div class="wrap">
+    <div class="exam-row">
+      <div>
+        <h2 id="exam-title">In Exam Mode, the exam is all there is</h2>
+        <p class="lead">Candidates see the exam full screen and can reach only its servers. Other websites, terminals, USB drives and screenshots are shut off.</p>
+        <p>If the power goes, an installed PC comes back locked in the same exam, and the log keeps every event up to the cut.</p>
+        <p>Tested in virtual machines with real Moodle 4.5 and TCExam 17 servers, from sign-in to submission.</p>
+      </div>
+      <figure class="shot">
+        <img src="/img/exam.webp" width="1024" height="768" loading="lazy" alt="Exam Mode showing a demo exam question full screen, with a bar on top saying the exam is logged, a timer, and a Finish exam button">
+        <figcaption>A demo exam. The links under the question are there to prove they are blocked.</figcaption>
+      </figure>
+    </div>
+    <div class="fleet">
+      <h3>Run the whole room from one PC</h3>
+      <p>Pair each lab PC once with a one-time code. After that the invigilator starts, watches and stops the exam on all of them, and collects every exam log.</p>
+      <div class="cmd"><code>sudo primers-fleet exam-start https://cbt.example.edu.ng</code><button type="button" data-copy>Copy</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="pair" id="lab" aria-label="Lab Mode and Study Mode">
+  <div class="wrap pair-row">
+    <article class="lab">
+      <figure class="shot">
+        <img src="/img/login.webp" width="1280" height="800" loading="lazy" alt="The PRIMERS OS login screen with the shared lab account chosen; it says files are deleted at sign-out">
+      </figure>
+      <h2>Lab Mode gives every student a clean PC</h2>
+      <p>One shared account with no password. It is wiped at every sign-out and restart, so nothing is left behind for the next person.</p>
+      <div class="cmd"><code>sudo primers-lab enable</code><button type="button" data-copy>Copy</button></div>
+    </article>
+    <article class="study">
+      <p class="countdown" aria-hidden="true">25:00</p>
+      <h2>Study Mode keeps the distractions out</h2>
+      <p>Lite Bee pauses social media, video, games and betting sites while the panel counts down, then a notice says it is time for a break.</p>
+      <div class="cmd"><code>study 25</code><button type="button" data-copy>Copy</button></div>
+    </article>
+  </div>
+</section>
+
+<section class="bee" id="lite-bee" aria-labelledby="bee-title">
+  <div class="wrap">
+    <div class="bee-text">
+      <h2 id="bee-title">A browser that knows what data costs</h2>
+      <p class="lead">Primers Lite Bee sees whether you are on Wi-Fi, LTE or 2G and loads only what the connection can carry. Enter your price per GB and it shows your spending in naira.</p>
+    </div>
+    <figure class="bars">
+      <figcaption>Data used to open the same test page, which has a 1 MB photo and a web font</figcaption>
+      <dl>
+        <div><dt>Full <span>on Wi-Fi</span></dt><dd><i class="bar b-full"></i><b>1.16 MB</b></dd></div>
+        <div><dt>Lite <span>on LTE and hotspots</span></dt><dd><i class="bar b-lite"></i><b>1.04 MB</b></dd></div>
+        <div><dt>Ultra <span>on 2G</span></dt><dd><i class="bar b-ultra"></i><b>735 bytes</b></dd></div>
+      </dl>
+      <p>Drawn to scale. Ultra would be less than one pixel wide, so it is shown as one.</p>
+    </figure>
+    <p class="weight" id="weight" hidden>This whole page took <b id="weight-n"></b> to load.</p>
+  </div>
+</section>
+
+<section class="fast" aria-labelledby="fast-title">
+  <div class="wrap fast-row">
+    <div>
+      <h2 id="fast-title">Measured at the minimum, misses included</h2>
+      <p>Every release is timed in a virtual machine with 2 GB of memory and two processor cores, the smallest PC it supports, against our own targets. These are release candidate 3’s results. Real lab PCs still need measuring.</p>
+      <p><a href="https://github.com/Jothankato05/primers-os/blob/master/docs/benchmarks.md">See every measurement</a></p>
+    </div>
+    <table>
+      <thead><tr><th scope="col">What</th><th scope="col">Measured</th><th scope="col">Target</th><th scope="col">Result</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Power on to login, SSD</th><td>8.9 s</td><td>under 15 s</td><td><span class="met">Met</span></td></tr>
+        <tr><th scope="row">Power on to login, hard disk</th><td>59.8 s</td><td>under 30 s</td><td><span class="missed">Missed</span></td></tr>
+        <tr><th scope="row">Memory in use at the desktop</th><td>436 MB</td><td>under 600 MB</td><td><span class="met">Met</span></td></tr>
+        <tr><th scope="row">Sign-in to exam page, hard disk</th><td>1.7 s</td><td>under 3 s</td><td><span class="met">Met</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="apps" aria-labelledby="apps-title">
+  <div class="wrap">
+    <h2 id="apps-title">Useful the first time it starts</h2>
+    <p class="ready">Primers Lite Bee, Firefox, VLC and OBS Studio are already installed, with a text editor, an image viewer and an archive manager. Wine opens Windows programs with a double-click, and Lutris is there for games.</p>
+    <h3>Add a whole kit with one command</h3>
+    <ul class="kits">
+      <li><code>primers-install office</code><span>LibreOffice, Thunderbird, a PDF viewer and printing</span><b>700 MB</b></li>
+      <li><code>primers-install devtools</code><span>Python, Node.js, C and C++, Docker</span><b>1.2 GB</b></li>
+      <li><code>primers-install creative</code><span>GIMP, Inkscape, Blender, Kdenlive, Audacity, darktable</span><b>1.8 GB</b></li>
+      <li><code>primers-install ai-ml</code><span>Jupyter, NumPy, pandas, scikit-learn, PyTorch</span><b>3.5 GB</b></li>
+      <li><code>primers-install cyber</code><span>Wireshark, nmap, tcpdump, John, sqlmap</span><b>1.1 GB</b></li>
+      <li><code>primers-install gaming</code><span>Steam, gamepad support, extra graphics drivers</span><b>900 MB</b></li>
+    </ul>
+  </div>
+</section>
+
+<section class="run" id="run" aria-labelledby="run-title">
+  <div class="wrap">
+    <h2 id="run-title">Four ways to run it</h2>
+    <dl class="ways">
+      <div><dt>From a USB stick</dt><dd>Start the whole desktop without touching the PC’s disk. Nothing is kept after a restart, so it is for trying things out, not for exams.</dd></div>
+      <div><dt>Installed</dt><dd>The installer handles older BIOS PCs and newer UEFI ones, and Secure Boot stays on. This is the one for labs and exams.</dd></div>
+      <div><dt>In a virtual machine</dt><dd>Try it inside the system you already use. Give it 2 GB of memory or more.<div class="cmd"><code>qemu-system-x86_64 -enable-kvm -m 4096 -smp 2 -cdrom primers-os-1.0-genesis-amd64.iso</code><button type="button" data-copy>Copy</button></div></dd></div>
+      <div><dt>Built by you</dt><dd>The source is public. On Ubuntu, one script builds the same image from it. <a href="https://github.com/Jothankato05/primers-os/blob/master/primers-distro/README.md">How to build it</a></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="download" id="download" aria-labelledby="dl-title">
+  <div class="wrap">
+    <div class="dl-head">
+      <div>
+        <h2 id="dl-title">Download PRIMERS OS 1.0 Genesis</h2>
+        <p class="lead">Release candidate 3 for 64-bit Intel and AMD PCs.</p>
+        <p class="actions"><a class="btn btn-light" href="https://github.com/Jothankato05/primers-os/releases/download/v1.0.0-rc3/primers-os-1.0-genesis-amd64.iso">Download the ISO, 1.85 GB</a>
+        <a class="btn btn-line" href="https://github.com/Jothankato05/primers-os/releases/tag/v1.0.0-rc3">Release notes and signature</a></p>
+      </div>
+      <dl class="needs">
+        <div><dt>Memory</dt><dd>2 GB, smooth with 4 GB</dd></div>
+        <div><dt>Disk</dt><dd>20 GB</dd></div>
+        <div><dt>USB stick</dt><dd>4 GB or larger</dd></div>
+      </dl>
+    </div>
+
+    <ol class="steps">
+      <li><h3>Check the download</h3>
+        <p>The SHA-256 of your file should match this one.</p>
+        <div class="cmd"><code>3a17c28bb54f55aad2efc6cee2d8c80c63c93cbdcc726d65ecfbbc9fd15be0c4</code><button type="button" data-copy>Copy</button></div>
+        <p>On Windows, run <code>certutil -hashfile primers-os-1.0-genesis-amd64.iso SHA256</code>. On Linux, run <code>sha256sum primers-os-1.0-genesis-amd64.iso</code>.</p></li>
+      <li><h3>Write it to a USB stick</h3>
+        <p>Use balenaEtcher, or Rufus in DD mode. This erases the stick.</p></li>
+      <li><h3>Start the PC from the stick</h3>
+        <p>Try the desktop first. To install, double-click <b>Install PRIMERS OS</b>. Back up the PC before you choose <b>Erase disk</b>.</p></li>
+      <li><h3>Install the security updates</h3>
+        <p>Release candidate 3 does not install them by itself, so run this now and every week.</p>
+        <div class="cmd"><code>sudo apt update &amp;&amp; sudo apt upgrade</code><button type="button" data-copy>Copy</button></div></li>
+    </ol>
+
+    <div class="candid">
+      <h3>Before you rely on it</h3>
+      <p>This is a pre-release. It passed 281 automated checks in virtual machines, but it has not been run on physical lab PCs, a campus’s own exam server or a real lab network. Hold a full mock exam on your own PCs first.</p>
+    </div>
+  </div>
+</section>
+
+<section class="news" aria-labelledby="news-title">
+  <div class="wrap">
+    <h2 id="news-title">Releases</h2>
+    <ul>
+      <li><span>Next</span><div><h3>Release candidate 4</h3><p>PCs will update themselves every day, but never during an exam and never on mobile data. PCs on earlier candidates need one last reinstall.</p></div></li>
+      <li><time datetime="2026-12-23">23 December 2026</time><div><h3><a href="https://github.com/Jothankato05/primers-os/releases/tag/v1.0.0-rc3">Release candidate 3</a></h3><p>Starts about 10 seconds faster from a hard disk.</p></div></li>
+      <li><time datetime="2026-12-23">23 December 2026</time><div><h3><a href="https://github.com/Jothankato05/primers-os/releases/tag/v1.0.0-rc2">Release candidate 2</a></h3><p>The login screen no longer waits for the network, and an exam PC’s firewall is up before any connection.</p></div></li>
+      <li><time datetime="2026-11-27">27 November 2026</time><div><h3><a href="https://github.com/Jothankato05/primers-os/releases/tag/v1.0.0-rc1">Release candidate 1</a></h3><p>The first public image.</p></div></li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div class="foot-brand">
+      <img src="/img/lockup-dark.svg" width="205" height="40" alt="PRIMERS OS" loading="lazy">
+      <p>Built in Abuja, Nigeria, by <a href="https://primersgroup.ng/">Primers Group</a>, on Ubuntu 22.04 LTS.</p>
+    </div>
+    <nav aria-label="Get PRIMERS OS"><h2>Get it</h2>
+      <a href="#download">Download</a>
+      <a href="https://github.com/Jothankato05/primers-os/releases">All releases</a>
+      <a href="https://github.com/Jothankato05/primers-os">Source code</a>
+      <a href="https://github.com/Jothankato05/primers-os/issues">Report a problem</a></nav>
+    <nav aria-label="Documentation"><h2>Learn</h2>
+      <a href="https://github.com/Jothankato05/primers-os/blob/master/docs/pilot-guide.md">Lab guide</a>
+      <a href="https://github.com/Jothankato05/primers-os/tree/master/docs/pilot">Printable lab kit</a>
+      <a href="https://github.com/Jothankato05/primers-os/blob/master/docs/benchmarks.md">Benchmarks</a>
+      <a href="https://github.com/Jothankato05/primers-os/blob/master/docs/privacy.md">Privacy on the PC</a></nav>
+    <nav aria-label="Primers Group"><h2>Primers Group</h2>
+      <a href="https://primersgroup.ng/">Company</a>
+      <a href="https://store.primersgroup.ng/">Primers Store</a>
+      <a href="https://blog.primersgroup.ng/">Blog</a>
+      <a href="https://primersgroup.ng/contact/">Contact</a></nav>
+    <p class="small">This site sets no cookies and has no trackers. Ubuntu is a trademark of Canonical Ltd. PRIMERS OS is not made or endorsed by Canonical.</p>
+  </div>
+</footer>
+</body>
+</html>

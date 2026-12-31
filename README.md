@@ -17,6 +17,8 @@ This repository contains both halves of the OS:
 
 ## Get PRIMERS OS
 
+**Website:** <https://os.primersgroup.ng> (its files are in [`website/`](website/README.md)).
+
 **Download:** tagged releases (`v*`) are built by GitHub Actions and attached to
 the [Releases page](https://github.com/Jothankato05/primers-os/releases), with a
 `SHA256SUMS` file signed by the release workflow (Sigstore). Each release's notes
