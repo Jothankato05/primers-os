@@ -2,8 +2,9 @@
 
 The public site: one page of plain HTML, CSS and a little JavaScript. No
 build step, no framework, no cookies, no requests to other sites. It is
-hosted on Vercel (project `primers-os`), not on GitHub Pages, which carries
-the signed update source.
+at <https://os.primersgroup.ng>, hosted on Vercel (project `primers-os`), not
+on GitHub Pages, which carries the signed update source. A change to this
+folder on `master` goes live by itself.
 
 Try it locally:
 
