@@ -6,9 +6,9 @@
   "outputDirectory": ".",
   "redirects": [
     {
-      "source": "/:path*",
+      "source": "/(.*)",
       "has": [{ "type": "host", "value": "primers-os.vercel.app" }],
-      "destination": "https://os.primersgroup.ng/:path*",
+      "destination": "https://os.primersgroup.ng/$1",
       "permanent": false
     }
   ],
