@@ -230,6 +230,9 @@ footer { padding-block: 4rem 3rem; }
 @media (max-width: 42rem) {
   body { font-size: 1.0625rem; }
   .lead, .ready, .weight { font-size: 1.1875rem; }
+  /* Logo and Download share a line down to 320 px */
+  .top-row { column-gap: .8rem; }
+  .logo img { width: clamp(8.6rem, 46vw, 205px); }
   .hero-row, .ways, .steps { grid-template-columns: minmax(0, 1fr); }
   .mark { width: 6.5rem; justify-self: start; }
   .screen { min-height: 17rem; padding: 1.1rem; font-size: .875rem; }
