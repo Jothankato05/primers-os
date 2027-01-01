@@ -108,14 +108,17 @@ whether or not its branch still exists.
 | 55 | working branch, 3fc2161 | Smaller initramfs again, 82 → 58 MB: the code of v1.0.0-rc3 (full release run, 281 of 281 checks). Five boots per profile | median 59.3 s / 28.4 s, worst 60.2 s / 29.1 s | median 5.5 s / 3.5 s, worst 5.5 s / 4.8 s |
 | 56 | `master`, 8d75c04 | The v1.0.0-rc3 image (full release run, 281 of 281 checks). Five boots per profile | median 59.8 s / 29.4 s, worst 59.8 s / 30.3 s | median 8.9 s / 4.3 s, worst 8.9 s / 4.4 s |
 | 60 | working branch, e9f6bcd | PRIMERS OS as a package, with automatic updates: the system code of v1.0.0-rc4 (full test run, 301 of 301 checks). Five boots per profile | median 57.4 s / 28.7 s, worst 57.7 s / 29.3 s | median 5.4 s / 3.9 s, worst 5.5 s / 3.9 s |
+| 61 | working branch, 3dc69f8 | The v1.0.0-rc4 image (full release run, 301 of 301 checks). Five boots per profile | median 59.3 s / 28.9 s, worst 59.5 s / 29.3 s | median 4.8 s / 3.3 s, worst 5.0 s / 3.9 s |
 
 The SSD boots fall into two groups, 8.8–8.9 s (runs 34 to 50, and 56) and
-5.2–5.5 s (runs 54, 55 and 60), whatever the code: runs 55 and 56 measured the
+4.8–5.5 s (runs 54, 55, 60 and 61), whatever the code: runs 55 and 56 measured the
 same system code, and run 54 boots the same way as runs 47 and 50. The
 runner each run got is the likely reason, not confirmed. Hard disk boots
 don't show it, because the emulated disk sets their pace.
 
-Run 56's idle memory was 327 / 318 MB at the login screen and 436 / 426 MB
+Run 61's idle memory was 339 / 322 MB at the login screen and 427 / 420 MB
+at the lab desktop, and sign-in to the exam page 1.64 / 0.79 s (hard disk /
+SSD). Run 56's idle memory was 327 / 318 MB at the login screen and 436 / 426 MB
 at the lab desktop, and sign-in to the exam page 1.7 / 1.05 s (hard disk /
 SSD). Run 54's idle memory was 349 / 326 MB at the login screen and
 421 / 433 MB at the lab desktop, and sign-in to the exam page 1.71 / 0.74 s.

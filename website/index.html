@@ -52,7 +52,7 @@
         <a class="btn btn-light" href="#download">Download for free</a>
         <a class="btn btn-line" href="https://github.com/Jothankato05/primers-os/blob/master/docs/pilot-guide.md">Read the lab guide</a>
       </p>
-      <p class="note">Release candidate 3, 23 December 2026. Ready for pilots and practice exams, not yet for a real exam.</p>
+      <p class="note">Release candidate 4, 1 January 2027. Ready for pilots and practice exams, not yet for a real exam.</p>
     </div>
   </div>
 </section>
@@ -165,16 +165,16 @@ Source: Glossary</pre>
   <div class="wrap fast-row">
     <div>
       <h2 id="fast-title">Measured at the minimum, misses included</h2>
-      <p>Every release is timed in a virtual machine with 2 GB of memory and two processor cores, the smallest PC it supports, against our own targets. These are release candidate 3’s results. Real lab PCs still need measuring.</p>
+      <p>Every release is timed in a virtual machine with 2 GB of memory and two processor cores, the smallest PC it supports, against our own targets. These are release candidate 4’s results. Real lab PCs still need measuring.</p>
       <p><a href="https://github.com/Jothankato05/primers-os/blob/master/docs/benchmarks.md">See every measurement</a></p>
     </div>
     <table>
       <thead><tr><th scope="col">What</th><th scope="col">Measured</th><th scope="col">Target</th><th scope="col">Result</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Power on to login, SSD</th><td>8.9 s</td><td>under 15 s</td><td><span class="met">Met</span></td></tr>
-        <tr><th scope="row">Power on to login, hard disk</th><td>59.8 s</td><td>under 30 s</td><td><span class="missed">Missed</span></td></tr>
-        <tr><th scope="row">Memory in use at the desktop</th><td>436 MB</td><td>under 600 MB</td><td><span class="met">Met</span></td></tr>
-        <tr><th scope="row">Sign-in to exam page, hard disk</th><td>1.7 s</td><td>under 3 s</td><td><span class="met">Met</span></td></tr>
+        <tr><th scope="row">Power on to login, SSD</th><td>4.8 s</td><td>under 15 s</td><td><span class="met">Met</span></td></tr>
+        <tr><th scope="row">Power on to login, hard disk</th><td>59.3 s</td><td>under 30 s</td><td><span class="missed">Missed</span></td></tr>
+        <tr><th scope="row">Memory in use at the desktop</th><td>427 MB</td><td>under 600 MB</td><td><span class="met">Met</span></td></tr>
+        <tr><th scope="row">Sign-in to exam page, hard disk</th><td>1.6 s</td><td>under 3 s</td><td><span class="met">Met</span></td></tr>
       </tbody>
     </table>
   </div>
@@ -213,9 +213,9 @@ Source: Glossary</pre>
     <div class="dl-head">
       <div>
         <h2 id="dl-title">Download PRIMERS OS 1.0 Genesis</h2>
-        <p class="lead">Release candidate 3 for 64-bit Intel and AMD PCs.</p>
-        <p class="actions"><a class="btn btn-light" href="https://github.com/Jothankato05/primers-os/releases/download/v1.0.0-rc3/primers-os-1.0-genesis-amd64.iso">Download the ISO, 1.85 GB</a>
-        <a class="btn btn-line" href="https://github.com/Jothankato05/primers-os/releases/tag/v1.0.0-rc3">Release notes and signature</a></p>
+        <p class="lead">Release candidate 4 for 64-bit Intel and AMD PCs.</p>
+        <p class="actions"><a class="btn btn-light" href="https://github.com/Jothankato05/primers-os/releases/download/v1.0.0-rc4/primers-os-1.0-genesis-amd64.iso">Download the ISO, 1.85 GB</a>
+        <a class="btn btn-line" href="https://github.com/Jothankato05/primers-os/releases/tag/v1.0.0-rc4">Release notes and signature</a></p>
       </div>
       <dl class="needs">
         <div><dt>Memory</dt><dd>2 GB, smooth with 4 GB</dd></div>
@@ -227,20 +227,20 @@ Source: Glossary</pre>
     <ol class="steps">
       <li><h3>Check the download</h3>
         <p>The SHA-256 of your file should match this one.</p>
-        <div class="cmd"><code>3a17c28bb54f55aad2efc6cee2d8c80c63c93cbdcc726d65ecfbbc9fd15be0c4</code><button type="button" data-copy>Copy</button></div>
+        <div class="cmd"><code>3bfe61aa2d02732ecff062f0bc063f529e71b2cb48ab4e492ed65b4cbb036880</code><button type="button" data-copy>Copy</button></div>
         <p>On Windows, run <code>certutil -hashfile primers-os-1.0-genesis-amd64.iso SHA256</code>. On Linux, run <code>sha256sum primers-os-1.0-genesis-amd64.iso</code>.</p></li>
       <li><h3>Write it to a USB stick</h3>
         <p>Use balenaEtcher, or Rufus in DD mode. This erases the stick.</p></li>
       <li><h3>Start the PC from the stick</h3>
         <p>Try the desktop first. To install, double-click <b>Install PRIMERS OS</b>. Back up the PC before you choose <b>Erase disk</b>.</p></li>
-      <li><h3>Install the security updates</h3>
-        <p>Release candidate 3 does not install them by itself, so run this now and every week.</p>
-        <div class="cmd"><code>sudo apt update &amp;&amp; sudo apt upgrade</code><button type="button" data-copy>Copy</button></div></li>
+      <li><h3>Let it keep itself up to date</h3>
+        <p>An installed PC checks once a day and installs updates by itself, but never during an exam and never on mobile data. To see what it has, run this.</p>
+        <div class="cmd"><code>primers-updates status</code><button type="button" data-copy>Copy</button></div></li>
     </ol>
 
     <div class="candid">
       <h3>Before you rely on it</h3>
-      <p>This is a pre-release. It passed 281 automated checks in virtual machines, but it has not been run on physical lab PCs, a campus’s own exam server or a real lab network. Hold a full mock exam on your own PCs first.</p>
+      <p>This is a pre-release. It passed 301 automated checks in virtual machines, but it has not been run on physical lab PCs, a campus’s own exam server or a real lab network. Hold a full mock exam on your own PCs first.</p>
     </div>
   </div>
 </section>
@@ -249,7 +249,7 @@ Source: Glossary</pre>
   <div class="wrap">
     <h2 id="news-title">Releases</h2>
     <ul>
-      <li><span>Next</span><div><h3>Release candidate 4</h3><p>PCs will update themselves every day, but never during an exam and never on mobile data. PCs on earlier candidates need one last reinstall.</p></div></li>
+      <li><time datetime="2027-01-01">1 January 2027</time><div><h3><a href="https://github.com/Jothankato05/primers-os/releases/tag/v1.0.0-rc4">Release candidate 4</a></h3><p>PCs now update themselves every day, but never during an exam and never on mobile data. PCs on earlier candidates need one last reinstall.</p></div></li>
       <li><time datetime="2026-12-23">23 December 2026</time><div><h3><a href="https://github.com/Jothankato05/primers-os/releases/tag/v1.0.0-rc3">Release candidate 3</a></h3><p>Starts about 10 seconds faster from a hard disk.</p></div></li>
       <li><time datetime="2026-12-23">23 December 2026</time><div><h3><a href="https://github.com/Jothankato05/primers-os/releases/tag/v1.0.0-rc2">Release candidate 2</a></h3><p>The login screen no longer waits for the network, and an exam PC’s firewall is up before any connection.</p></div></li>
       <li><time datetime="2026-11-27">27 November 2026</time><div><h3><a href="https://github.com/Jothankato05/primers-os/releases/tag/v1.0.0-rc1">Release candidate 1</a></h3><p>The first public image.</p></div></li>
