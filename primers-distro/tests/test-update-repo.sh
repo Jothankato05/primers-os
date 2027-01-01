@@ -94,6 +94,27 @@ cp -r "$repo" "$work/swapped"
 cp "$(deb 1.0~rc6)" "$work/swapped/pool/primers-os_1.0-rc4_all.deb"
 refused "a swapped package is refused" "Hash Sum mismatch\|unexpected size" download swapped stable "$(deb 1.0~rc6)"
 
+echo "== A PRIMERS source that can't be read doesn't stop the kits (primers-install)"
+# As on a PC installed before the first update is published: Ubuntu's source
+# works, ours answers 404. apt only simulates, and a stand-in "id" says root.
+mkdir -p "$work/kit/DEBIAN" "$work/ubuntu" "$work/bin"
+printf 'Package: kit-demo\nVersion: 1\nArchitecture: all\nMaintainer: x <x@example.invalid>\nDescription: x\n' > "$work/kit/DEBIAN/control"
+dpkg-deb --root-owner-group -b "$work/kit" "$work/ubuntu/kit-demo.deb" > /dev/null
+(cd "$work/ubuntu" && dpkg-deb -f kit-demo.deb && echo "Filename: ./kit-demo.deb" && echo "Size: $(stat -c %s kit-demo.deb)" \
+  && echo "SHA256: $(sha256sum kit-demo.deb | cut -d' ' -f1)") > "$work/Packages" && mv "$work/Packages" "$work/ubuntu/"
+printf '#!/bin/sh\necho 0\n' > "$work/bin/id"; chmod +x "$work/bin/id"
+echo '{"modules": [{"name": "demo", "description": "x", "packages": ["kit-demo"]},
+                   {"name": "gone", "description": "x", "packages": ["no-such-package"]}]}' > "$work/kits.json"
+kit() {
+  pc not-published stable true > /dev/null 2>&1      # a PC whose only source is ours
+  echo "deb [trusted=yes] http://127.0.0.1:$port/ubuntu ./" > "$work/pc/etc/apt/sources.list.d/ubuntu.list"
+  sed 's/APT::Update::Error-Mode "any";/APT::Get::Simulate "true";/' "$work/pc.conf" > "$work/kit.conf"
+  APT_CONFIG="$work/kit.conf" PATH="$work/bin:$PATH" PRIMERS_MODULE_REGISTRY="$work/kits.json" \
+    bash "$here/overlays/usr/bin/primers-install" "$1"
+}
+check "a kit installs from Ubuntu" bash -c 'grep -q "^Inst kit-demo" <<< "$1" && grep -q "installed\.$" <<< "$1" || { echo "$1"; exit 1; }' _ "$(kit demo 2>&1)"
+refused "a kit that can't be installed says so" "Unable to locate package" kit gone
+
 echo "== Changing the key (docs/updates.md)"
 cat "$work/keys/primers-updates.asc" "$work/other/primers-updates.asc" > "$work/both.asc"
 old_key=$UPDATES_PUBLIC_KEY
